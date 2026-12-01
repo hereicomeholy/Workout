@@ -47,12 +47,17 @@
   *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
   html,body{margin:0; min-height:100%; overflow-x:hidden; max-width:100vw;}
   body{
+    display:flex; flex-direction:column; height:100vh; height:100dvh; overflow:hidden;
     background:
       radial-gradient(circle at 15% 0%, rgba(224,86,58,0.10), transparent 40%),
       radial-gradient(circle at 90% 15%, rgba(76,130,184,0.09), transparent 45%),
       var(--bg);
-    color:var(--text); font-family:'Inter',sans-serif; padding-bottom:36px; -webkit-font-smoothing:antialiased;
+    color:var(--text); font-family:'Inter',sans-serif; -webkit-font-smoothing:antialiased;
   }
+  .app-content{flex:1; min-height:0; overflow:auto; padding-bottom:36px;}
+  .load-choice{background:var(--surface); color:var(--text); border:1px solid var(--line); border-radius:14px; max-width:calc(100% - 32px);}
+  .load-choice::backdrop{background:rgba(0,0,0,.55);}
+  .load-choice form{display:flex; flex-wrap:wrap; gap:8px;}
   h1,h2,h3,.num{font-family:'Barlow Condensed',sans-serif; font-weight:800; letter-spacing:0.2px;}
   button{font-family:inherit; cursor:pointer; transition:transform .08s ease, opacity .15s ease, background .15s ease;}
   button:active{transform:scale(0.96);}
@@ -311,11 +316,12 @@
   .preset-row{display:flex; gap:12px; margin-bottom:22px;}
   .preset-btn{background:var(--surface); border:1px solid var(--line); color:var(--text); font-size:19px; font-weight:700; font-family:'Barlow Condensed',sans-serif; padding:17px 23px; border-radius:14px; box-shadow:var(--shadow-sm);}
   .cancel-btn{background:none; border:none; color:var(--text-dim); font-size:14.5px; margin-top:22px; text-decoration:underline;}
-  .timer-pill{display:none; position:fixed; left:0; right:0; bottom:0; width:100%; box-sizing:border-box; background:var(--red); color:#fff; padding:18px 20px calc(18px + env(safe-area-inset-bottom)); text-align:center; font-family:'Barlow Condensed',sans-serif; font-weight:800; font-size:26px; letter-spacing:0.5px; z-index:55; box-shadow:0 -6px 20px rgba(0,0,0,0.35); border-radius:0;}
+  .timer-pill{display:none; flex:none; border:0; width:100%; box-sizing:border-box; background:var(--red); color:#fff; padding:18px 20px calc(18px + env(safe-area-inset-bottom)); text-align:center; font-family:'Barlow Condensed',sans-serif; font-weight:800; font-size:26px; letter-spacing:0.5px; z-index:55; box-shadow:0 -6px 20px rgba(0,0,0,0.35); border-radius:0;}
 </style>
 </head>
 <body>
 
+<div class="app-content">
 <div class="topbar">
   <div class="brand" id="brand-area">
     <button class="back-btn" id="back-btn" style="display:none;">←</button>
@@ -481,6 +487,8 @@
   </div>
 </div>
 
+</div>
+
 <div class="overlay" id="overlay">
   <div id="preset-stage">
     <div class="sub" style="text-align:center;" data-i18n="rest_duration">Rest duration</div>
@@ -498,7 +506,15 @@
   <button class="cancel-btn" id="overlay-stop" style="display:none; color:var(--red);" data-i18n="cancel_timer">Cancel timer</button>
 </div>
 
-<div class="timer-pill" id="timer-pill"></div>
+<button type="button" class="timer-pill" id="timer-pill"></button>
+<dialog id="arm-load-choice" class="load-choice">
+  <p>Every prescribed set missed its target. Adjust the weight for next time?</p>
+  <form method="dialog">
+    <button class="rest-btn" value="5">Reduce 5 lb</button>
+    <button class="rest-btn" value="10">Reduce 10 lb</button>
+    <button class="rest-btn" value="0">Keep current weight</button>
+  </form>
+</dialog>
 
 <div class="plate-popover-overlay" id="plate-popover-overlay">
   <div class="plate-popover-card" id="plate-popover-card">
@@ -1857,12 +1873,13 @@ document.querySelectorAll('.preset-btn').forEach(b=> b.onclick=()=>{
   localStorage.setItem(LAST_REST_SECS_KEY, secs);
   startCountdown(secs);
 });
-function autoStartRest(){
+function autoStartRest(useDefault = false){
   const saved = parseInt(localStorage.getItem(LAST_REST_SECS_KEY));
-  if(!isNaN(saved) && saved>0) startCountdown(saved);
+  if(saved>0) startCountdown(saved);
+  else if(useDefault) startCountdown(90);
   else openTimer();
 }
-document.getElementById('overlay-cancel').onclick=()=>{ overlay.classList.remove('active'); };
+document.getElementById('overlay-cancel').onclick=()=>{ overlay.classList.remove('active'); tick(); };
 document.getElementById('overlay-stop').onclick=()=>{
   clearInterval(timerInterval); timerInterval=null; timerEndAt=null;
   localStorage.removeItem(TIMER_KEY); releaseWakeLock();
@@ -1942,11 +1959,8 @@ function finishTimer(){
       setTimeout(closeLiveNotification, 5000);
     }).catch(()=>{});
   }
-  overlay.classList.add('active');
-  presetStage.style.display='none';
-  timerStage.style.display='flex';
-  document.getElementById('overlay-stop').style.display='none';
-  setTimeout(()=>{ overlay.classList.remove('active'); presetStage.style.display='block'; timerStage.style.display='none'; }, 1500);
+  overlay.classList.remove('active');
+  showToast('Rest timer done');
 }
 
 function updateDisplay(s){ const m=Math.floor(s/60); const ss=s%60; timerDisplay.textContent=m+':'+String(ss).padStart(2,'0'); }
@@ -2519,6 +2533,13 @@ function dayExercises(cat, day){
   return (data.categories[cat]||[]).filter(e=>e.day===day && e.plan);
 }
 function computeDayWeekIndex(cat, day){
+  if(!data.armwrestlingWeeks){
+    data.armwrestlingWeeks = Object.fromEntries(ARMWRESTLING_DAYS.map(d=>[d, legacyDayWeekIndex(cat, d)]));
+    save();
+  }
+  return data.armwrestlingWeeks[day] ?? 0;
+}
+function legacyDayWeekIndex(cat, day){
   const dates = new Set();
   dayExercises(cat, day).forEach(e=>{
     (data.logs[e.name]||[]).forEach(s=>{ if(s.date!==todayStr()) dates.add(s.date); });
@@ -2565,14 +2586,13 @@ function renderWeekExercises(){
         </div>
       `;
     }
+    applyPlanProgression(e);
     const wk = e.plan[currentProgramWeek];
     const offLH = (e.progressOffset && typeof e.progressOffset==='object') ? (e.progressOffset.LH||0) : 0;
     const offRH = (e.progressOffset && typeof e.progressOffset==='object') ? (e.progressOffset.RH||0) : 0;
-    let weightLabel = '—';
-    if(wk.weight!==null && typeof wk.weight==='number'){
-      const lhW = wk.weight+offLH, rhW = wk.weight+offRH;
-      weightLabel = (lhW===rhW) ? lhW+' lb' : `L ${lhW} · R ${rhW} lb`;
-    }
+    const lhW = armSuggestedWeight(wk, offLH), rhW = armSuggestedWeight(wk, offRH);
+    const weightLabel = lhW===null ? (wk.weight ?? '—') :
+      lhW===rhW ? lhW+' lb' : `L ${lhW} · R ${rhW} lb`;
     return `
       <div class="exercise-item" data-ex-open="${e.name}" style="border-radius:14px; border:1px solid var(--line); margin-bottom:10px; background:var(--surface); padding:15px 17px; flex-direction:column; align-items:stretch; gap:4px;">
         <div style="display:flex; justify-content:space-between; align-items:center;">
@@ -2598,9 +2618,10 @@ function renderWeekExercises(){
   });
   document.getElementById('finish-day-btn').onclick = ()=>{
     if(isCurrentTheNextOne){
+      data.armwrestlingWeeks[currentProgramDay] = (currentProgramWeek+1) % 4;
       advanceArmCursor();
       const newCursor = getArmCursor();
-      showToast('Next up: '+newCursor.day+' · Week '+(newCursor.week+1));
+      showToast('Next up: '+newCursor.day+' · Week '+(computeDayWeekIndex(currentProgramCategory, newCursor.day)+1));
       popScreen();
     } else {
       data.armwrestlingCursor = {day: currentProgramDay, week: currentProgramWeek};
@@ -2622,58 +2643,73 @@ function ensureSideFields(ex){
     ex.repBonus = {LH:0, RH:0};
   }
 }
+function armSuggestedWeight(plan, offset){
+  return Number.isFinite(plan.weight) ? Math.max(0, Math.min(plan.weight + offset, MAX_ARM_WEIGHT)) : null;
+}
+
+function armSetWeight(plan, suggested, index){
+  if(suggested===null || suggested===MAX_ARM_WEIGHT || !/MAX EFFORT/i.test(plan.scheme||'')) return suggested;
+  return Math.max(0, Math.min(suggested + 5*(index-plan.sets+1), MAX_ARM_WEIGHT));
+}
+
+function armSetMetTarget(entry, plan, suggested, index, requiredReps){
+  const weight = Object.hasOwn(entry, 'targetWeight') ? entry.targetWeight : armSetWeight(plan, suggested, index);
+  return Number.isFinite(weight) && !entry.failed &&
+    entry.weight >= weight && entry.reps >= (entry.targetReps ?? requiredReps);
+}
+
 function applyPlanProgression(ex){
   ensureSideFields(ex);
   ['LH','RH'].forEach(side=>{
-    const priorLogs = (data.logs[ex.name]||[]).filter(s=>s.date!==todayStr() && s.side===side);
-    if(priorLogs.length===0) return;
-    const dates = [...new Set(priorLogs.map(s=>s.date))].sort();
-    const lastDate = dates[dates.length-1];
-    if(ex.progressCheckedUpTo[side] === lastDate) return;
-    const lastSessionEntries = priorLogs.filter(s=>s.date===lastDate);
-    const wkNum = lastSessionEntries[0].plannedWeek;
-    if(wkNum && ex.plan[wkNum-1]){
-      const wkPlan = ex.plan[wkNum-1];
-      const isME = /MAX EFFORT/i.test(wkPlan.scheme||'');
-      const currentSuggested = Math.min(wkPlan.weight + (ex.progressOffset[side]||0), MAX_ARM_WEIGHT);
-      const atCap = (wkPlan.weight + (ex.progressOffset[side]||0)) >= MAX_ARM_WEIGHT;
-      const requiredReps = (typeof wkPlan.target==='number' ? wkPlan.target : 3) + (ex.repBonus[side]||0);
+    const priorLogs = (data.logs[ex.name]||[]).filter(s=>s.date!==todayStr() && s.side===side && ex.plan[s.plannedWeek-1] && !s.bbb);
+    const last = priorLogs.reduce((latest, entry)=>!latest || entry.date>=latest.date ? entry : latest, null);
+    if(!last || ex.progressCheckedUpTo[side]===last.date) return;
 
-      if(atCap){
-        // Weight is maxed out at the equipment ceiling — progress by raising the rep target instead.
-        const capEntry = lastSessionEntries.find(s=>s.weight>=MAX_ARM_WEIGHT && !s.failed && s.reps>=requiredReps);
-        if(capEntry){
-          ex.repBonus[side] = (ex.repBonus[side]||0) + 1;
-          showToast(ex.name+' ('+side+') — maxed at '+MAX_ARM_WEIGHT+' lb, reps target up to '+(requiredReps+1)+' next time 💪');
-        }
-      } else if(isME){
-        const requiredCount = wkPlan.sets;
-        const baseEntries = lastSessionEntries.slice(0, requiredCount);
-        const baseComplete = lastSessionEntries.length >= requiredCount && baseEntries.every(s=>!s.failed);
-        let newSuggested = currentSuggested;
-        if(baseComplete) newSuggested = currentSuggested + 5;
-        const weights = lastSessionEntries.map(s=>s.weight);
-        if(weights.length>0){
-          const heaviestAttempted = Math.max(...weights);
-          if(heaviestAttempted > newSuggested) newSuggested = heaviestAttempted;
-        }
-        newSuggested = Math.min(newSuggested, MAX_ARM_WEIGHT);
-        if(newSuggested > currentSuggested){
-          ex.progressOffset[side] = newSuggested - wkPlan.weight;
-          showToast(ex.name+' ('+side+') — top set now '+newSuggested+' lb next time'+(newSuggested>=MAX_ARM_WEIGHT?' (maxed out)':'')+' 🎉');
-        }
+    const plan = ex.plan[last.plannedWeek-1];
+    const entries = priorLogs.filter(s=>s.date===last.date && s.plannedWeek===last.plannedWeek).slice(0, plan.sets);
+    const offset = ex.progressOffset[side]||0;
+    const suggested = armSuggestedWeight(plan, offset);
+    const requiredReps = plan.target + (ex.repBonus[side]||0);
+    const reduction = ex.armLoadChoices?.[last.date+'|'+last.plannedWeek];
+    if(reduction>0 && armSessionAllMissed(plan, (data.logs[ex.name]||[]).filter(
+      entry=>entry.date===last.date && entry.plannedWeek===last.plannedWeek && !entry.bbb))){
+      ex.progressOffset[side] = suggested===null ? offset - reduction : Math.max(0, suggested-reduction) - plan.weight;
+    } else if(suggested!==null && entries.length===plan.sets &&
+      entries.every((entry, index)=>armSetMetTarget(entry, plan, suggested, index, requiredReps))){
+      if(suggested===MAX_ARM_WEIGHT){
+        ex.repBonus[side] = (ex.repBonus[side]||0) + 1;
+        showToast(ex.name+' ('+side+') — rep target increased by 1');
       } else {
-        const allPassed = lastSessionEntries.length >= wkPlan.sets && lastSessionEntries.every(s=>!s.failed);
-        if(allPassed){
-          const bumped = Math.min(currentSuggested + 5, MAX_ARM_WEIGHT);
-          ex.progressOffset[side] = bumped - wkPlan.weight;
-          showToast(ex.name+' ('+side+') — full session completed, '+bumped+' lb next time'+(bumped>=MAX_ARM_WEIGHT?' (maxed out)':'')+' 🎉');
-        }
+        const bump = Math.min(5, MAX_ARM_WEIGHT-suggested);
+        ex.progressOffset[side] = offset + bump;
+        showToast(ex.name+' ('+side+') — weight increased by '+bump+' lb');
       }
     }
-    ex.progressCheckedUpTo[side] = lastDate;
+    ex.progressCheckedUpTo[side] = last.date;
   });
   save();
+}
+
+function armSessionAllMissed(plan, entries){
+  return ['LH','RH'].every(side=>{
+    const prescribed = entries.filter(entry=>entry.side===side).slice(0, plan.sets);
+    return prescribed.length===plan.sets && prescribed.every(entry=>
+      entry.failed);
+  });
+}
+
+function offerArmLoadReduction(ex, plan, entries){
+  const key = todayStr()+'|'+(currentProgramWeek+1);
+  if(Object.hasOwn(ex.armLoadChoices||{}, key) || !armSessionAllMissed(plan, entries)) return;
+
+  const dialog = document.getElementById('arm-load-choice');
+  dialog.returnValue = '0';
+  dialog.onclose = ()=>{
+    ex.armLoadChoices ??= {};
+    ex.armLoadChoices[key] = Number(dialog.returnValue)||0;
+    save();
+  };
+  dialog.showModal();
 }
 
 function renderWeekLog(){
@@ -2720,11 +2756,10 @@ function renderWeekLog(){
   const wk = ex.plan[currentProgramWeek];
   const offsetLH = ex.progressOffset.LH||0;
   const offsetRH = ex.progressOffset.RH||0;
-  const baseWeight = wk.weight!==null && typeof wk.weight==='number' ? wk.weight : null;
-  const suggestedLH = baseWeight!==null ? Math.min(baseWeight+offsetLH, MAX_ARM_WEIGHT) : null;
-  const suggestedRH = baseWeight!==null ? Math.min(baseWeight+offsetRH, MAX_ARM_WEIGHT) : null;
-  const capLH = baseWeight!==null && (baseWeight+offsetLH) >= MAX_ARM_WEIGHT;
-  const capRH = baseWeight!==null && (baseWeight+offsetRH) >= MAX_ARM_WEIGHT;
+  const suggestedLH = armSuggestedWeight(wk, offsetLH);
+  const suggestedRH = armSuggestedWeight(wk, offsetRH);
+  const capLH = suggestedLH===MAX_ARM_WEIGHT;
+  const capRH = suggestedRH===MAX_ARM_WEIGHT;
   const baseTarget = typeof wk.target==='number' ? wk.target : null;
   const targetLH = baseTarget!==null ? baseTarget + (ex.repBonus.LH||0) : null;
   const targetRH = baseTarget!==null ? baseTarget + (ex.repBonus.RH||0) : null;
@@ -2739,17 +2774,14 @@ function renderWeekLog(){
   }
   const setCount = isMaxEffort ? Math.max(meSetCount, todaysLH.length, todaysRH.length) : wk.sets;
 
-  function sideBlock(side, entries, suggested, sideTarget, atCap){
+  function sideBlock(side, entries, suggested, sideTarget){
     let html = '';
-    const bottomWeight = (isMaxEffort && suggested!==null && !atCap) ? suggested - 5*(wk.sets-1) : null;
     for(let i=0;i<setCount;i++){
       const entry = entries[i];
       const isDone = !!entry;
       const isFailed = isDone && entry.failed;
       const isPassed = isDone && !entry.failed;
-      const rowWeight = suggested!==null
-        ? (isMaxEffort ? Math.min(bottomWeight!==null ? bottomWeight + 5*i : suggested, MAX_ARM_WEIGHT) : suggested)
-        : null;
+      const rowWeight = armSetWeight(wk, suggested, i);
       html += `
         <div class="side-set-row">
           <div class="side-set-info">
@@ -2767,8 +2799,8 @@ function renderWeekLog(){
 
   const allDone = todaysLH.length>=setCount && todaysRH.length>=setCount;
 
-  const meTopLH = (isMaxEffort && suggestedLH!==null) ? Math.min((suggestedLH - 5*(wk.sets-1)) + 5*(setCount-1), MAX_ARM_WEIGHT) : null;
-  const meTopRH = (isMaxEffort && suggestedRH!==null) ? Math.min((suggestedRH - 5*(wk.sets-1)) + 5*(setCount-1), MAX_ARM_WEIGHT) : null;
+  const meTopLH = isMaxEffort ? armSetWeight(wk, suggestedLH, setCount-1) : null;
+  const meTopRH = isMaxEffort ? armSetWeight(wk, suggestedRH, setCount-1) : null;
   const bothMaxed = capLH && capRH;
   const meStepperHtml = isMaxEffort ? `
     <div class="guide-top" style="margin-top:-4px; margin-bottom:14px;">
@@ -2791,11 +2823,11 @@ function renderWeekLog(){
       <div class="side-columns">
         <div class="side-col">
           <div class="side-heading">LEFT HAND${offsetLH>0?` <span style="color:var(--pumpkin); font-weight:600;">+${offsetLH}</span>`:''}</div>
-          ${sideBlock('LH', todaysLH, suggestedLH, targetLH, capLH)}
+          ${sideBlock('LH', todaysLH, suggestedLH, targetLH)}
         </div>
         <div class="side-col">
           <div class="side-heading">RIGHT HAND${offsetRH>0?` <span style="color:var(--pumpkin); font-weight:600;">+${offsetRH}</span>`:''}</div>
-          ${sideBlock('RH', todaysRH, suggestedRH, targetRH, capRH)}
+          ${sideBlock('RH', todaysRH, suggestedRH, targetRH)}
         </div>
       </div>
     </div>
@@ -2820,29 +2852,29 @@ function renderWeekLog(){
         save(); renderWeekLog();
         return;
       }
-      const action = btn.dataset.action;
-      const rowWeight = parseFloat(btn.dataset.weight);
-      const defaultWeight = !isNaN(rowWeight) ? rowWeight : '';
-      const weightVal = prompt(side+' — weight used for set '+(i+1)+' (lb):', defaultWeight);
-      if(weightVal===null) return;
-      const weight = parseFloat(weightVal);
-      if(isNaN(weight)){ showToast('Enter a valid weight'); return; }
-      const sideTarget = (side==='LH' ? targetLH : targetRH) ?? wk.target;
-      let reps, failed;
-      if(action==='fail'){
-        const repsVal = prompt('How many reps/seconds did you actually complete?');
-        if(repsVal===null) return;
-        const num = parseInt(repsVal);
-        if(isNaN(num)||num<0){ showToast('Enter a valid number'); return; }
-        reps = num;
-        failed = (typeof sideTarget==='number') ? (num < sideTarget) : false;
-      } else {
-        reps = sideTarget; failed = false;
+      const parsedWeight = parseFloat(btn.dataset.weight);
+      const targetWeight = Number.isFinite(parsedWeight) ? parsedWeight : null;
+      const targetReps = (side==='LH' ? targetLH : targetRH) ?? wk.target;
+      const quickPass = btn.dataset.action==='pass' && targetWeight!==null;
+      let weight = targetWeight;
+      let reps = targetReps;
+      if(!quickPass){
+        const actualWeight = prompt(side+' — weight used for set '+(i+1)+' (lb):', targetWeight ?? '');
+        if(actualWeight===null) return;
+        weight = actualWeight.trim()==='' ? NaN : Number(actualWeight);
+        if(!Number.isFinite(weight) || weight<0){ showToast('Enter a valid weight'); return; }
+        const actualReps = prompt('How many reps/seconds did you actually complete?', targetReps ?? '');
+        if(actualReps===null) return;
+        reps = actualReps.trim()==='' ? NaN : Number(actualReps);
+        if(!Number.isInteger(reps) || reps<0){ showToast('Enter a valid number'); return; }
       }
+      const failed = (targetWeight!==null && weight<targetWeight) || reps<targetReps;
+      const entry = {date:todayStr(), plannedWeek:currentProgramWeek+1, weight, reps, failed, side, targetWeight, targetReps};
       if(!data.logs[ex.name]) data.logs[ex.name]=[];
-      data.logs[ex.name].push({date:todayStr(), plannedWeek:currentProgramWeek+1, weight, reps, failed, side});
+      data.logs[ex.name].push(entry);
       save();
-      if(side==='LH') autoStartRest();
+      if(quickPass) autoStartRest(true);
+      offerArmLoadReduction(ex, wk, [...todaysAll, entry]);
       renderWeekLog();
     };
   });
