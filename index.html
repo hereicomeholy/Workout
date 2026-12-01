@@ -1280,7 +1280,7 @@ function renderPicker(){
       : '';
     catEl.innerHTML = `
       <div class="category-head" data-toggle-cat>
-        <span class="left"><span class="chevron">›</span><span>${cat}</span>${nextHint}</span>
+        <span class="left"><span class="chevron">›</span><span>${categoryDisplayName(cat)}</span>${nextHint}</span>
         <span>${cat!=='Armwrestling' ? `<button class="cat-rename" data-cat-rename="${cat}">${t('rename')}</button>` : ''}<button class="cat-del" data-cat-del="${cat}">${zhLabel("Delete")}</button></span>
       </div>
       <div class="category-body">
