@@ -758,6 +758,18 @@ const I18N = {
     choose_exercise:'選擇一個動作', back:'返回', exercise_added:'已新增動作', no_exercises_yet:'請先新增一些動作',
   }
 };
+const CATEGORY_NAME_MAP = {
+  'Main Lifts': {en:'Main Lifts', zh:'主要動作'},
+  'Chest': {en:'Chest', zh:'胸'},
+  'Back': {en:'Back', zh:'背'},
+  'Legs': {en:'Legs', zh:'腿'},
+  'Shoulders': {en:'Shoulders', zh:'肩'},
+  'Biceps': {en:'Biceps', zh:'二頭'},
+  'Triceps': {en:'Triceps', zh:'三頭'},
+  'Abs': {en:'Abs', zh:'腹'},
+  'Cardio': {en:'Cardio', zh:'有氧'},
+  'Armwrestling': {en:'Armwrestling', zh:'腕力訓練'},
+};
 const TRADITIONAL_LABELS = {
   "Squat": "深蹲",
   "Flat Barbell Bench Press": "平板槓鈴臥推",
@@ -2188,18 +2200,6 @@ function allLoggedDates(){
   Object.values(data.logs).forEach(arr=> arr.forEach(s=>set.add(s.date)));
   return set;
 }
-const CATEGORY_NAME_MAP = {
-  'Main Lifts': {en:'Main Lifts', zh:'主要動作'},
-  'Chest': {en:'Chest', zh:'胸'},
-  'Back': {en:'Back', zh:'背'},
-  'Legs': {en:'Legs', zh:'腿'},
-  'Shoulders': {en:'Shoulders', zh:'肩'},
-  'Biceps': {en:'Biceps', zh:'二頭'},
-  'Triceps': {en:'Triceps', zh:'三頭'},
-  'Abs': {en:'Abs', zh:'腹'},
-  'Cardio': {en:'Cardio', zh:'有氧'},
-  'Armwrestling': {en:'Armwrestling', zh:'腕力訓練'},
-};
 function categoryDisplayName(cat){
   const entry = CATEGORY_NAME_MAP[cat];
   if(entry) return data.lang==='zh' ? entry.zh : entry.en;
