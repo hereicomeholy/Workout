@@ -1460,7 +1460,7 @@ function renderTrack531(ex, container, onChange){
     setsHtml += `
       <div class="set-row">
         <div class="set-info">
-          <div class="num">${weight} ${unitLabel(u)} <button class="plate-trigger-btn" data-weight="${weight}" data-plate-unit="${u}" title="Plate calculator">🏋️</button></div>
+          <div class="num">${weight} ${unitLabel(u)} ${isArmwrestlingExercise(ex.name) ? '' : `<button class="plate-trigger-btn" data-weight="${weight}" data-plate-unit="${u}" title="Plate calculator">🏋️</button>`}</div>
           <div class="reps">${Math.round(p*100)}% × ${wk.reps[i]}${isFailed ? ` <span class="failed-tag">${t('missed')} · ${entry.reps} ${t('reps_word')}</span>` : ''}${beatIt ? ` <span style="color:var(--green); font-weight:700;">(+) ${entry.reps} ${t('reps_word')} — TM up next session</span>` : ''}</div>
         </div>
         <div class="set-actions">
@@ -1481,7 +1481,7 @@ function renderTrack531(ex, container, onChange){
     bbbSetsHtml += `
       <div class="set-row">
         <div class="set-info">
-          <div class="num">${bbbWeight} ${unitLabel(u)} <button class="plate-trigger-btn" data-weight="${bbbWeight}" data-plate-unit="${u}" title="Plate calculator">🏋️</button></div>
+          <div class="num">${bbbWeight} ${unitLabel(u)} ${isArmwrestlingExercise(ex.name) ? '' : `<button class="plate-trigger-btn" data-weight="${bbbWeight}" data-plate-unit="${u}" title="Plate calculator">🏋️</button>`}</div>
           <div class="reps">50% × 10${isFailed ? ` <span class="failed-tag">${t('missed')} · ${entry.reps} ${t('reps_word')}</span>` : ''}</div>
         </div>
         <div class="set-actions">
@@ -1617,7 +1617,7 @@ function renderTrackRegular(ex){
     <div class="stepper-card">
       <div class="stepper">
         <span class="label" id="weight-unit-label">${t('weight_label')} (${unitLabel(data.unit).toUpperCase()})</span>
-        <button class="plate-trigger-btn" data-live-source="w-value" data-plate-unit="${data.unit}" title="Plate calculator">🏋️</button>
+        ${isArmwrestlingExercise(ex.name) ? '' : `<button class="plate-trigger-btn" data-live-source="w-value" data-plate-unit="${data.unit}" title="Plate calculator">🏋️</button>`}
         <div class="stepper-row">
           <button class="step-btn" id="w-minus">−</button>
           <div class="step-value editable" id="w-value">0</div>
@@ -2800,7 +2800,7 @@ function renderWeekLog(){
       html += `
         <div class="side-set-row">
           <div class="side-set-info">
-            <div class="num">${isDone ? entry.weight : (rowWeight!==null ? rowWeight : '?')} lb ${(isDone || rowWeight!==null) ? `<button class="plate-trigger-btn" data-weight="${isDone ? entry.weight : rowWeight}" data-plate-unit="lb" title="Plate calculator">🏋️</button>` : ''}</div>
+            <div class="num">${isDone ? entry.weight : (rowWeight!==null ? rowWeight : '?')} lb</div>
             <div class="reps">${isFailed ? `<span class="failed-tag">${t('missed')} · ${entry.reps}</span>` : (isPassed ? `${entry.reps} ${t('reps_word')} ✓` : `${t('target_word')} ${sideTarget??wk.target}`)}</div>
           </div>
           <div class="set-actions">
