@@ -93,7 +93,6 @@
   .bottom-settings-row{display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:12px; margin:18px 0 8px;}
   .theme-toggle{display:flex; background:var(--surface); border-radius:20px; padding:3px; border:1px solid var(--line); box-shadow:var(--shadow-sm);}
   .theme-toggle button{background:none; border:none; font-size:15px; padding:6px 10px; border-radius:16px; line-height:1;}
-  .theme-toggle button[data-theme-opt="black"]{color:var(--text); font-size:12px; font-weight:700;}
   .theme-toggle button.active{background:var(--surface-3);}
 
   .screen{display:none; padding:2px 20px 0; animation:fadein .22s ease;}
@@ -374,7 +373,7 @@
       <button data-theme-opt="light" title="Light">☀️</button>
       <button data-theme-opt="midnight" title="Midnight">🌌</button>
       <button data-theme-opt="sepia" title="Sepia">☕</button>
-      <button data-theme-opt="black" title="Black theme">Black</button>
+      <button data-theme-opt="black" title="Black theme" aria-label="Black theme">⚫</button>
     </div>
   </div>
 </div>
