@@ -344,10 +344,7 @@
     <button class="edit-toggle" id="protein-toggle-btn">🍗</button>
     <button class="edit-toggle" id="calendar-toggle-btn">📅</button>
     <button class="edit-toggle" id="edit-toggle-btn" data-i18n="edit">Edit</button>
-    <div class="unit-toggle">
-      <button id="unit-lb">LB</button>
-      <button id="unit-kg" class="active">KG</button>
-    </div>
+    <button class="edit-toggle" id="unit-button" type="button">KG</button>
   </div>
 </div>
 
@@ -1028,55 +1025,75 @@ function showToast(msg){
 }
 
 /* ---------- Unit toggle ---------- */
-document.getElementById('unit-lb').onclick=()=>setUnit('lb');
-document.getElementById('unit-kg').onclick=()=>setUnit('kg');
+document.getElementById('unit-button').onclick=()=>setUnit(data.unit==='kg' ? 'lb' : 'kg');
 const LB_PER_KG = 0.453592;
 function isDumbbellExercise(name){ return /dumbbell/i.test(name); }
-function convertWeightValue(w, fromUnit, toUnit, name){
+function convertWeightValue(w, fromUnit, toUnit){
   if(w==null || isNaN(w) || fromUnit===toUnit) return w;
   const raw = fromUnit==='lb' ? (w*LB_PER_KG) : (w/LB_PER_KG);
-  if(toUnit==='kg') return Math.round(raw/2.5)*2.5;
-  return Math.round(raw/5)*5;
+  return Number(raw.toPrecision(14));
 }
 function convertAllWeightsForUnitChange(fromUnit, toUnit){
   if(fromUnit===toUnit) return;
   for(const cat in data.categories){
     if(cat==='Armwrestling') continue;
     data.categories[cat].forEach(ex=>{
-      if(ex.oneRM!=null) ex.oneRM = convertWeightValue(ex.oneRM, fromUnit, toUnit, ex.name);
-      if(ex.tm!=null) ex.tm = convertWeightValue(ex.tm, fromUnit, toUnit, ex.name);
+      if(ex.oneRM!=null) ex.oneRM = convertWeightValue(ex.oneRM, fromUnit, toUnit);
+      if(ex.tm!=null) ex.tm = convertWeightValue(ex.tm, fromUnit, toUnit);
       const logs = data.logs[ex.name];
       if(logs) logs.forEach(entry=>{
-        if(entry.weight!=null) entry.weight = convertWeightValue(entry.weight, fromUnit, toUnit, ex.name);
+        if(entry.weight!=null) entry.weight = convertWeightValue(entry.weight, fromUnit, toUnit);
       });
     });
   }
   if(data.goals) data.goals.forEach(g=>{
     if(isArmwrestlingExercise(g.name)) return;
-    if(g.weight!=null) g.weight = convertWeightValue(g.weight, fromUnit, toUnit, g.name);
+    if(g.weight!=null) g.weight = convertWeightValue(g.weight, fromUnit, toUnit);
   });
   if(data.bodyweightLogs){
     Object.values(data.bodyweightLogs).forEach(entry=>{
       if(entry.weight!=null){
-        const raw = fromUnit==='lb' ? (entry.weight*LB_PER_KG) : (entry.weight/LB_PER_KG);
-        entry.weight = Math.round(raw*10)/10;
+        entry.weight = convertWeightValue(entry.weight, fromUnit, toUnit);
       }
     });
   }
 }
 function syncUnitUI(u){
-  document.getElementById('unit-lb').classList.toggle('active',u==='lb');
-  document.getElementById('unit-kg').classList.toggle('active',u==='kg');
-  document.getElementById('unit-lb').textContent = t('lb_unit').toUpperCase();
-  document.getElementById('unit-kg').textContent = t('kg_unit').toUpperCase();
+  const button = document.getElementById('unit-button');
+  button.textContent = u.toUpperCase();
+  button.setAttribute('aria-label', localized('Current unit: '+u.toUpperCase()+'. Switch to '+(u==='kg'?'LB':'KG'), '目前單位：'+unitLabel(u)+'。切換至'+unitLabel(u==='kg'?'lb':'kg')));
 }
 function setUnit(u){
-  if(u===data.unit){ syncUnitUI(u); return; }
-  convertAllWeightsForUnitChange(data.unit, u);
+  if(u===data.unit) return;
+  const previousUnit = data.unit;
+  convertAllWeightsForUnitChange(previousUnit, u);
   data.unit=u; save();
   syncUnitUI(u);
-  if(currentExercise) renderTrack();
-  if(typeof renderBodyWeightCalendar==='function') renderBodyWeightCalendar();
+  const screen = navStack[navStack.length-1];
+  if(document.getElementById('ex-picker-overlay').classList.contains('active') && exPickerSelectedName){
+    exPickerWeight = convertWeightValue(exPickerWeight, previousUnit, u);
+    document.getElementById('ex-picker-weight-label').textContent = t('weight_label')+' ('+unitLabel(u).toUpperCase()+')';
+    updateExPickerSteppers();
+  }
+  if(screen==='detail'){
+    const tab = document.querySelector('#screen-detail [data-tab].active');
+    if(tab) switchTab(tab.dataset.tab);
+  } else if(screen==='week-log'){
+    const tab = document.querySelector('[data-wl-tab].active')?.dataset.wlTab;
+    renderWeekLog();
+    if(tab && tab!=='sets') document.querySelector('[data-wl-tab="'+tab+'"]').click();
+  } else if(screen==='week-exercises'){
+    renderWeekExercises();
+  } else if(screen==='calendar'){
+    const reportOpen = !!document.getElementById('monthly-report-card').innerHTML;
+    renderCalendar();
+    renderRecords();
+    renderBodyWeightCalendar();
+    if(reportOpen){
+      hideMonthlyReport();
+      document.getElementById('monthly-report-btn').click();
+    }
+  }
   showToast(localized('Weights converted to '+u.toUpperCase(), '重量已轉換為'+unitLabel(u)));
 }
 
@@ -1540,7 +1557,7 @@ function applyAutoProgression(ex){
     if(!amrapEntry.failed && amrapEntry.reps > minReps){
       const inc = incrementFor(ex);
       ex.tm = ex.tm + inc;
-      showToast(zhLabel(ex.name)+localized(' — AMRAP beaten, training max up '+inc+' '+unitFor(ex)+' 🎉', ' — 超過目標次數，訓練最大重量增加 '+inc+' '+unitLabel(unitFor(ex))+' 🎉'));
+      showToast(zhLabel(ex.name)+localized(' — AMRAP beaten, training max up '+displayedWeight(inc,unitFor(ex))+' '+data.unit+' 🎉', ' — 超過目標次數，訓練最大重量增加 '+displayedWeight(inc,unitFor(ex))+' '+unitLabel(data.unit)+' 🎉'));
     }
   }
   ex.progress531CheckedUpTo = lastDate;
@@ -1567,6 +1584,14 @@ function renderTrack(){
 }
 
 function isArmwrestlingExercise(name){ return findCategoryOf(name)==='Armwrestling'; }
+function displayedWeight(weight, storageUnit){
+  if(typeof weight!=='number') return weight;
+  return Number(convertWeightValue(weight, storageUnit, data.unit).toFixed(2));
+}
+function inputWeight(weight, storageUnit, reference){
+  if(typeof reference==='number' && weight===displayedWeight(reference, storageUnit)) return reference;
+  return convertWeightValue(weight, data.unit, storageUnit);
+}
 function unitFor(ex){ return isArmwrestlingExercise(ex.name) ? 'lb' : data.unit; }
 function unitLabel(u){ return (data.lang==='zh' && u==='kg') ? t('kg_unit') : u; }
 function localeCode(){ return data.lang==='zh' ? 'zh-TW' : 'en-US'; }
@@ -1585,7 +1610,7 @@ function renderTrack531(ex, container, onChange){
     const isDbChest = cat==='Chest' && /dumbbell/i.test(ex.name);
     container.innerHTML = `
       <div class="setup-card">
-        <span class="label">${isDbChest ? t('enter_1rm_dumbbell',{u}) : t('enter_1rm',{u,name:ex.name})}</span>
+        <span class="label">${isDbChest ? t('enter_1rm_dumbbell',{u:data.unit}) : t('enter_1rm',{u:data.unit,name:ex.name})}</span>
         <input type="number" id="setup-1rm">
         <button class="setup-save" id="setup-save">${t('calc_working_weights')}</button>
       </div>
@@ -1593,8 +1618,8 @@ function renderTrack531(ex, container, onChange){
     container.querySelector('#setup-save').onclick=()=>{
       const oneRM = parseFloat(container.querySelector('#setup-1rm').value);
       if(!oneRM || oneRM<=0){ showToast(zhLabel("Enter a valid 1RM first")); return; }
-      ex.oneRM = oneRM;
-      ex.tm = roundWeightFor(oneRM*0.9, u, ex.name);
+      ex.oneRM = inputWeight(oneRM,u);
+      ex.tm = roundWeightFor(ex.oneRM*0.9, u, ex.name);
       if(cat !== 'Main Lifts' && cat !== 'Armwrestling'){ ex.isLower = (cat === 'Legs'); }
       ex.progressedCycles = Math.floor(distinctDaysLogged(ex.name)/4);
       save();
@@ -1623,7 +1648,7 @@ function renderTrack531(ex, container, onChange){
     setsHtml += `
       <div class="set-row">
         <div class="set-info">
-          <div class="num">${weight} ${unitLabel(u)} ${isArmwrestlingExercise(ex.name) ? '' : `<button class="plate-trigger-btn" data-weight="${weight}" data-plate-unit="${u}" title="${zhLabel("Plate calculator")}">🏋️</button>`}</div>
+          <div class="num">${displayedWeight(weight,u)} ${unitLabel(data.unit)} ${isArmwrestlingExercise(ex.name) ? '' : `<button class="plate-trigger-btn" data-weight="${weight}" data-plate-unit="${u}" title="${zhLabel("Plate calculator")}">🏋️</button>`}</div>
           <div class="reps">${Math.round(p*100)}% × ${wk.reps[i]}${isFailed ? ` <span class="failed-tag">${t('missed')} · ${entry.reps} ${t('reps_word')}</span>` : ''}${beatIt ? ` <span style="color:var(--green); font-weight:700;">(+) ${entry.reps} ${t('reps_word')} — TM up next session</span>` : ''}</div>
         </div>
         <div class="set-actions">
@@ -1644,7 +1669,7 @@ function renderTrack531(ex, container, onChange){
     bbbSetsHtml += `
       <div class="set-row">
         <div class="set-info">
-          <div class="num">${bbbWeight} ${unitLabel(u)} ${isArmwrestlingExercise(ex.name) ? '' : `<button class="plate-trigger-btn" data-weight="${bbbWeight}" data-plate-unit="${u}" title="${zhLabel("Plate calculator")}">🏋️</button>`}</div>
+          <div class="num">${displayedWeight(bbbWeight,u)} ${unitLabel(data.unit)} ${isArmwrestlingExercise(ex.name) ? '' : `<button class="plate-trigger-btn" data-weight="${bbbWeight}" data-plate-unit="${u}" title="${zhLabel("Plate calculator")}">🏋️</button>`}</div>
           <div class="reps">50% × 10${isFailed ? ` <span class="failed-tag">${t('missed')} · ${entry.reps} ${t('reps_word')}</span>` : ''}</div>
         </div>
         <div class="set-actions">
@@ -1661,7 +1686,7 @@ function renderTrack531(ex, container, onChange){
   container.innerHTML = `
     <div class="guide-card">
       <div class="guide-top">
-        <span class="tm-line">${t('training_max')} <b>${ex.tm} ${unitLabel(u)}</b></span>
+        <span class="tm-line">${t('training_max')} <b>${displayedWeight(ex.tm,u)} ${unitLabel(data.unit)}</b></span>
         <button class="edit-1rm" data-edit-1rm>${t('edit_1rm')}</button>
       </div>
       <span class="week-badge">${wk.label} · Cycle ${Math.floor(priorDays/4)+1}</span>
@@ -1679,9 +1704,9 @@ function renderTrack531(ex, container, onChange){
   `;
 
   container.querySelector('[data-edit-1rm]').onclick=()=>{
-    const val = prompt(localized('New 1-rep max ('+u+'):', '新的單次最大重量（'+unitLabel(u)+'）：'), ex.oneRM||'');
+    const val = prompt(localized('New 1-rep max ('+data.unit+'):', '新的單次最大重量（'+unitLabel(data.unit)+'）：'), displayedWeight(ex.oneRM,u)||'');
     const num = parseFloat(val);
-    if(num>0){ ex.oneRM=num; ex.tm=roundWeightFor(num*0.9, u, ex.name); save(); onChange(); }
+    if(num>0){ ex.oneRM=inputWeight(num,u,ex.oneRM); ex.tm=roundWeightFor(ex.oneRM*0.9, u, ex.name); save(); onChange(); }
   };
   container.querySelector('[data-track-rest]').onclick=()=>openTimer();
   container.querySelector('[data-bbb-toggle]').onclick=()=>{
@@ -1865,7 +1890,7 @@ function renderTrackRegular(ex){
 let stepWeight=0, stepReps=0;
 function updateSteppers(){
   const wv=document.getElementById('w-value'), rv=document.getElementById('r-value');
-  if(wv) wv.textContent=stepWeight;
+  if(wv) wv.textContent=displayedWeight(stepWeight,data.unit);
   if(rv) rv.textContent=stepReps;
 }
 
@@ -1876,7 +1901,7 @@ function renderTodayList(){
   list.innerHTML = all.map((s,i)=>`
     <div class="set-line">
       <div class="set-idx ${s.failed?'idx-failed':''}">${i+1}</div>
-      <div class="vals ${s.failed?'failed':''}">${s.weight} ${unitLabel(data.unit)} × ${s.reps} ${t('reps_word')}${s.failed?' · '+t('missed'):''}</div>
+      <div class="vals ${s.failed?'failed':''}">${displayedWeight(s.weight,isArmwrestlingExercise(currentExercise) ? 'lb' : data.unit)} ${unitLabel(data.unit)} × ${s.reps} ${t('reps_word')}${s.failed?' · '+t('missed'):''}</div>
       <button class="del-btn" data-idx="${i}">✕</button>
     </div>
   `).join('');
@@ -1907,7 +1932,7 @@ function renderHistory(name, el){
       <div class="card">
         ${byDate[d].map((s,i)=>{
           const realIdx = logs.indexOf(s);
-          return `<div class="set-line"><div class="set-idx ${s.failed?'idx-failed':''}">${i+1}</div><div class="vals ${s.failed?'failed':''}" data-hist-edit="${realIdx}" style="cursor:pointer;">${s.side?`<b>${s.side}</b> · `:''}${s.weight} ${unitLabel(unit)} × ${s.reps} ${t('reps_word')}${s.bbb?' · BBB':''}${s.failed?' · '+t('missed'):''}</div><button class="del-btn" data-hist-del="${realIdx}">✕</button></div>`;
+          return `<div class="set-line"><div class="set-idx ${s.failed?'idx-failed':''}">${i+1}</div><div class="vals ${s.failed?'failed':''}" data-hist-edit="${realIdx}" style="cursor:pointer;">${s.side?`<b>${s.side}</b> · `:''}${displayedWeight(s.weight,unit)} ${unitLabel(data.unit)} × ${s.reps} ${t('reps_word')}${s.bbb?' · BBB':''}${s.failed?' · '+t('missed'):''}</div><button class="del-btn" data-hist-del="${realIdx}">✕</button></div>`;
         }).join('')}
       </div>
     </div>
@@ -1917,7 +1942,7 @@ function renderHistory(name, el){
       const idx = parseInt(elm.dataset.histEdit);
       const entry = data.logs[name][idx];
       if(!entry) return;
-      const wVal = prompt(localized('Weight ('+unit+'):', '重量（'+unitLabel(unit)+'）：'), entry.weight);
+      const wVal = prompt(localized('Weight ('+data.unit+'):', '重量（'+unitLabel(data.unit)+'）：'), displayedWeight(entry.weight,unit));
       if(wVal===null) return;
       const w = parseFloat(wVal);
       if(isNaN(w) || w<0){ showToast(zhLabel("Enter a valid weight")); return; }
@@ -1925,7 +1950,7 @@ function renderHistory(name, el){
       if(rVal===null) return;
       const r = parseInt(rVal);
       if(isNaN(r) || r<0){ showToast(zhLabel("Enter a valid rep count")); return; }
-      entry.weight = w; entry.reps = r;
+      entry.weight = inputWeight(w,unit,entry.weight); entry.reps = r;
       save();
       renderHistory(name, el);
       showToast(zhLabel("Entry updated"));
@@ -1961,7 +1986,8 @@ function renderGraph(name, svgEl, captionEl){
   function buildSeries(logs){
     const byDate = {};
     logs.forEach(s=>{
-      const effectiveWeight = isDbChest ? s.weight*2 : s.weight;
+      const weight = convertWeightValue(s.weight, isArmwrestlingExercise(name) ? 'lb' : data.unit, data.unit);
+      const effectiveWeight = isDbChest ? weight*2 : weight;
       const e1rm = effectiveWeight * (1 + s.reps/30);
       if(!byDate[s.date] || e1rm>byDate[s.date]) byDate[s.date]=e1rm;
     });
@@ -2299,7 +2325,7 @@ function renderDayDetail(){
       <div style="font-weight:600; font-size:14px; display:flex; justify-content:space-between; align-items:center;">
         <span>${zhLabel(exName)}</span><span style="color:var(--text-dim); font-size:12px;">${isOpen ? '▲' : '▼ '+sets.length}</span>
       </div>
-      ${isOpen ? sets.map((s,i)=>`<div class="set-line"><div class="set-idx ${s.failed?'idx-failed':''}">${i+1}</div><div class="vals ${s.failed?'failed':''}">${s.weight} ${unitLabel(data.unit)} × ${s.reps} ${t('reps_word')}${s.bbb?' · BBB':''}${s.failed?' · '+t('missed'):''}</div></div>`).join('') : ''}
+      ${isOpen ? sets.map((s,i)=>`<div class="set-line"><div class="set-idx ${s.failed?'idx-failed':''}">${i+1}</div><div class="vals ${s.failed?'failed':''}">${displayedWeight(s.weight,isArmwrestlingExercise(exName) ? 'lb' : data.unit)} ${unitLabel(data.unit)} × ${s.reps} ${t('reps_word')}${s.bbb?' · BBB':''}${s.failed?' · '+t('missed'):''}</div></div>`).join('') : ''}
     </div>
   `;
     }).join('');
@@ -2388,13 +2414,13 @@ function openExPickerForm(name){
   const isArm = isArmwrestlingExercise(name);
   const u = isArm ? 'lb' : data.unit;
   document.getElementById('ex-picker-form-title').textContent = zhLabel(name);
-  document.getElementById('ex-picker-weight-label').textContent = t('weight_label')+' ('+unitLabel(u).toUpperCase()+')';
+  document.getElementById('ex-picker-weight-label').textContent = t('weight_label')+' ('+unitLabel(data.unit).toUpperCase()+')';
   document.getElementById('ex-picker-reps-label').textContent = t('reps_label');
   document.getElementById('ex-picker-side-label').textContent = t('side_prompt');
   document.getElementById('ex-picker-save-btn').textContent = t('save');
   document.getElementById('ex-picker-back-btn').textContent = t('back');
   const lastSet = (data.logs[name]||[]).slice(-1)[0];
-  exPickerWeight = lastSet ? lastSet.weight : 0;
+  exPickerWeight = lastSet ? displayedWeight(lastSet.weight,u) : 0;
   exPickerReps = lastSet ? lastSet.reps : 0;
   exPickerSide = isArm ? (lastSet && lastSet.side ? lastSet.side : 'LH') : null;
   updateExPickerSteppers();
@@ -2404,8 +2430,8 @@ function openExPickerForm(name){
   document.getElementById('ex-picker-form-view').style.display='block';
 }
 const exPickerInc = 2.5;
-document.getElementById('ex-picker-w-minus').onclick=()=>{ const inc = exPickerSide!==null ? 5 : exPickerInc; exPickerWeight=Math.max(0, exPickerWeight-inc); updateExPickerSteppers(); };
-document.getElementById('ex-picker-w-plus').onclick=()=>{ const inc = exPickerSide!==null ? 5 : exPickerInc; exPickerWeight+=inc; updateExPickerSteppers(); };
+document.getElementById('ex-picker-w-minus').onclick=()=>{ const inc = exPickerSide!==null ? displayedWeight(5,'lb') : exPickerInc; exPickerWeight=Math.max(0, exPickerWeight-inc); updateExPickerSteppers(); };
+document.getElementById('ex-picker-w-plus').onclick=()=>{ const inc = exPickerSide!==null ? displayedWeight(5,'lb') : exPickerInc; exPickerWeight+=inc; updateExPickerSteppers(); };
 document.getElementById('ex-picker-r-minus').onclick=()=>{ exPickerReps=Math.max(0, exPickerReps-1); updateExPickerSteppers(); };
 document.getElementById('ex-picker-r-plus').onclick=()=>{ exPickerReps+=1; updateExPickerSteppers(); };
 document.getElementById('ex-picker-side-lh').onclick=()=>{ exPickerSide='LH'; syncExPickerSideButtons(); };
@@ -2416,7 +2442,7 @@ document.getElementById('ex-picker-back-btn').onclick=()=>{
 };
 function saveExPickerEntry(){
   if(!exPickerSelectedName) return;
-  const entry = {date:selectedDate, weight:exPickerWeight, reps:exPickerReps};
+  const entry = {date:selectedDate, weight:inputWeight(exPickerWeight, exPickerSide ? 'lb' : data.unit), reps:exPickerReps};
   if(exPickerSide) entry.side = exPickerSide;
   if(!data.logs[exPickerSelectedName]) data.logs[exPickerSelectedName]=[];
   data.logs[exPickerSelectedName].push(entry);
@@ -2435,7 +2461,10 @@ document.getElementById('ex-picker-overlay').addEventListener('click', e=>{
 function renderVolumeChart(){
   const svg = document.getElementById('volume-chart');
   const allEntries = [];
-  Object.values(data.logs).forEach(arr=> allEntries.push(...arr));
+  Object.entries(data.logs).forEach(([name, entries])=>{
+    const unit = isArmwrestlingExercise(name) ? 'lb' : data.unit;
+    entries.forEach(entry=>allEntries.push({...entry, weight:convertWeightValue(entry.weight, unit, data.unit)}));
+  });
   if(allEntries.length===0){ svg.innerHTML=''; return; }
   function weekStartOf(dStr){
     const [y,m,d] = dStr.split('-').map(Number);
@@ -2559,7 +2588,7 @@ function renderRecords(){
                 <div class="rname">${r.name}</div>
                 <div class="rdate">${formatDateLabel(r.date)}${r.note?' · '+r.note:''}</div>
               </div>
-              <div class="rval">${r.weight} ${unitLabel(r.unit)}<span class="sub">× ${r.reps} ${t('reps_word')}</span></div>
+              <div class="rval">${displayedWeight(r.weight,r.unit)} ${unitLabel(data.unit)}<span class="sub">× ${r.reps} ${t('reps_word')}</span></div>
             </div>
           `).join('')}
         </div>
@@ -2598,7 +2627,7 @@ function renderBodyWeightCalendar(){
     const el = document.createElement('div');
     el.className = 'cal-day in-month' + (dStr===todayStrVal ? ' today':'') + (dStr===bwSelectedDate ? ' selected':'');
     const entry = data.bodyweightLogs[dStr];
-    el.innerHTML = `${d}${entry ? `<div class="bw-value">${entry.weight}</div>` : ''}`;
+    el.innerHTML = `${d}${entry ? `<div class="bw-value">${displayedWeight(entry.weight,data.unit)}</div>` : ''}`;
     el.onclick = ()=>{ bwSelectedDate = dStr; renderBodyWeightCalendar(); };
     grid.appendChild(el);
   }
@@ -2611,7 +2640,7 @@ function renderBwDayDetail(){
     <h3>${formatDateLabel(bwSelectedDate)}</h3>
     <div class="card" style="padding:14px 16px;">
       <span class="label" id="bw-weight-unit-label">${t('bodyweight_label')} (${unitLabel(data.unit)})</span>
-      <input type="number" id="bw-weight-input" step="any" style="width:100%; background:var(--surface-2); border:1px solid var(--line); border-radius:10px; color:var(--text); font-family:'Barlow Condensed',sans-serif; font-weight:800; font-size:26px; text-align:center; padding:10px; margin:8px 0 12px;" value="${entry?entry.weight:''}">
+      <input type="number" id="bw-weight-input" step="any" style="width:100%; background:var(--surface-2); border:1px solid var(--line); border-radius:10px; color:var(--text); font-family:'Barlow Condensed',sans-serif; font-weight:800; font-size:26px; text-align:center; padding:10px; margin:8px 0 12px;" value="${entry?displayedWeight(entry.weight,data.unit):''}">
       <textarea id="bw-comment-input" placeholder="${t('bw_comment_ph')}" style="width:100%; background:var(--surface-2); border:1px solid var(--line); border-radius:10px; color:var(--text); font-family:inherit; font-size:13.5px; padding:10px; min-height:60px; resize:vertical;">${entry&&entry.comment?entry.comment:''}</textarea>
       <div class="action-row" style="margin-top:12px;">
         <button class="save-btn" id="bw-save-btn">${t('save')}</button>
@@ -2623,7 +2652,7 @@ function renderBwDayDetail(){
     const w = parseFloat(document.getElementById('bw-weight-input').value);
     const comment = document.getElementById('bw-comment-input').value.trim();
     if(isNaN(w) || w<=0){ showToast(zhLabel("Enter a valid weight")); return; }
-    data.bodyweightLogs[bwSelectedDate] = {weight:w, comment};
+    data.bodyweightLogs[bwSelectedDate] = {weight:inputWeight(w,data.unit,entry?.weight), comment};
     save();
     renderBodyWeightCalendar();
     showToast(zhLabel("Saved"));
@@ -2654,7 +2683,7 @@ document.getElementById('monthly-report-btn').onclick = ()=>{
     exercisesTrained.add(name);
     monthEntries.forEach(s=>{
       totalSets++;
-      totalVolume += s.weight*s.reps;
+      totalVolume += convertWeightValue(s.weight,isArmwrestlingExercise(name) ? 'lb' : data.unit,data.unit)*s.reps;
       trainingDays.add(s.date);
     });
     const pr = computePR(name);
@@ -2669,7 +2698,7 @@ document.getElementById('monthly-report-btn').onclick = ()=>{
       <h3>${monthLabel}</h3>
       <div class="report-stat-row"><span>${zhLabel("Training days")}</span><b>${trainingDays.size}</b></div>
       <div class="report-stat-row"><span>${zhLabel("Total sets logged")}</span><b>${totalSets}</b></div>
-      <div class="report-stat-row"><span>${zhLabel("Total volume")}</span><b>${Math.round(totalVolume).toLocaleString()}</b></div>
+      <div class="report-stat-row"><span>${zhLabel("Total volume")}</span><b>${Math.round(totalVolume).toLocaleString()} ${unitLabel(data.unit)}</b></div>
       <div class="report-stat-row"><span>${zhLabel("Exercises trained")}</span><b>${exercisesTrained.size}</b></div>
       <div class="report-stat-row"><span>${zhLabel("New PRs this month")}</span><b>${prsThisMonth.length}</b></div>
       ${prsThisMonth.length ? `<div style="margin-top:12px; color:var(--text-dim); font-size:12.5px; line-height:1.6;">${prsThisMonth.join(', ')}</div>` : ''}
@@ -2742,7 +2771,7 @@ function renderWeekExercises(){
   const exercises = dayExercises(currentProgramCategory, currentProgramDay);
   el.innerHTML = exercises.map(e=>{
     if(e.mode==='531'){
-      const tmLabel = e.tm ? e.tm+' lb TM' : zhLabel(zhLabel("Not set up"));
+      const tmLabel = e.tm ? displayedWeight(e.tm,'lb')+' '+unitLabel(data.unit)+' TM' : zhLabel(zhLabel("Not set up"));
       return `
         <div class="exercise-item" data-ex-open="${e.name}" style="border-radius:14px; border:1px solid var(--line); margin-bottom:10px; background:var(--surface); padding:15px 17px; flex-direction:column; align-items:stretch; gap:4px;">
           <div style="display:flex; justify-content:space-between; align-items:center;">
@@ -2757,8 +2786,10 @@ function renderWeekExercises(){
     const offLH = (e.progressOffset && typeof e.progressOffset==='object') ? (e.progressOffset.LH||0) : 0;
     const offRH = (e.progressOffset && typeof e.progressOffset==='object') ? (e.progressOffset.RH||0) : 0;
     const lhW = armSuggestedWeight(wk, offLH), rhW = armSuggestedWeight(wk, offRH);
-    const weightLabel = lhW===null ? (wk.weight ?? '—') :
-      lhW===rhW ? lhW+' lb' : `L ${lhW} · R ${rhW} lb`;
+    const weightLabel = lhW===null ? (typeof wk.weight==='string' && /^\d+(?:\.\d+)?(?:\/\d+(?:\.\d+)?)+$/.test(wk.weight)
+      ? wk.weight.split('/').map(value=>displayedWeight(Number(value),'lb')).join('/')+' '+unitLabel(data.unit)
+      : '—') :
+      lhW===rhW ? displayedWeight(lhW,'lb')+' '+unitLabel(data.unit) : `L ${displayedWeight(lhW,'lb')} · R ${displayedWeight(rhW,'lb')} ${unitLabel(data.unit)}`;
     return `
       <div class="exercise-item" data-ex-open="${e.name}" style="border-radius:14px; border:1px solid var(--line); margin-bottom:10px; background:var(--surface); padding:15px 17px; flex-direction:column; align-items:stretch; gap:4px;">
         <div style="display:flex; justify-content:space-between; align-items:center;">
@@ -2849,7 +2880,7 @@ function applyPlanProgression(ex){
       } else {
         const bump = Math.min(5, MAX_ARM_WEIGHT-suggested);
         ex.progressOffset[side] = offset + bump;
-        showToast(localized(ex.name+' ('+side+') — weight increased by '+bump+' lb', zhLabel(ex.name)+'（'+zhLabel(side==='LH'?'LEFT HAND':'RIGHT HAND')+'）重量增加 '+bump+' 磅'));
+        showToast(localized(ex.name+' ('+side+') — weight increased by '+displayedWeight(bump,'lb')+' '+data.unit, zhLabel(ex.name)+'（'+zhLabel(side==='LH'?'LEFT HAND':'RIGHT HAND')+'）重量增加 '+displayedWeight(bump,'lb')+' '+unitLabel(data.unit)));
       }
     }
     ex.progressCheckedUpTo[side] = last.date;
@@ -2870,6 +2901,10 @@ function offerArmLoadReduction(ex, plan, entries){
   if(Object.hasOwn(ex.armLoadChoices||{}, key) || !armSessionAllMissed(plan, entries)) return;
 
   const dialog = document.getElementById('arm-load-choice');
+  dialog.querySelectorAll('button[value="5"], button[value="10"]').forEach(button=>{
+    const amount = displayedWeight(Number(button.value),'lb');
+    button.textContent = localized('Reduce '+amount+' '+data.unit, '減輕 '+amount+' '+unitLabel(data.unit));
+  });
   dialog.returnValue = '0';
   dialog.onclose = ()=>{
     ex.armLoadChoices ??= {};
@@ -2952,7 +2987,7 @@ function renderWeekLog(){
       html += `
         <div class="side-set-row">
           <div class="side-set-info">
-            <div class="num">${isDone ? entry.weight : (rowWeight!==null ? rowWeight : '?')} lb</div>
+            <div class="num">${displayedWeight(isDone ? entry.weight : (rowWeight??'?'),'lb')} ${unitLabel(data.unit)}</div>
             <div class="reps">${isFailed ? `<span class="failed-tag">${t('missed')} · ${entry.reps}</span>` : (isPassed ? `${entry.reps} ${t('reps_word')} ✓` : `${t('target_word')} ${sideTarget??wk.target}`)}</div>
           </div>
           <div class="set-actions">
@@ -2971,13 +3006,13 @@ function renderWeekLog(){
   const bothMaxed = capLH && capRH;
   const meStepperHtml = isMaxEffort ? `
     <div class="guide-top" style="margin-top:-4px; margin-bottom:14px;">
-      <span class="label" style="margin-bottom:0;">${localized(`Sets today (top set = LH ${meTopLH??'?'} / RH ${meTopRH??'?'} lb)`, `今日組數（最重一組：左手 ${meTopLH??'?'}／右手 ${meTopRH??'?'} 磅）`)}</span>
+      <span class="label" style="margin-bottom:0;">${localized(`Sets today (top set = LH ${displayedWeight(meTopLH??'?','lb')} / RH ${displayedWeight(meTopRH??'?','lb')} ${unitLabel(data.unit)})`, `今日組數（最重一組：左手 ${displayedWeight(meTopLH??'?','lb')}／右手 ${displayedWeight(meTopRH??'?','lb')} ${unitLabel(data.unit)}）`)}</span>
       <div style="display:flex; align-items:center; gap:10px;">
         <button class="step-btn" style="width:34px; height:34px; font-size:18px;" id="me-minus">−</button>
         <span style="font-family:'Barlow Condensed',sans-serif; font-weight:700; font-size:18px; min-width:20px; text-align:center;">${meSetCount}</span>
         <button class="step-btn" style="width:34px; height:34px; font-size:18px;" id="me-plus">+</button>
       </div>
-      <div style="color:var(--text-dim); font-size:12px; margin-top:2px;">${bothMaxed ? localized(`Maxed at ${MAX_ARM_WEIGHT} lb — reps go up instead of weight from here. Add sets for extra volume at ${MAX_ARM_WEIGHT} lb.`, `已達 ${MAX_ARM_WEIGHT} 磅上限，接下來增加次數。也可以加組增加訓練量。`) : zhLabel("Crushing it? Tap + to add a heavier top set.")}</div>
+      <div style="color:var(--text-dim); font-size:12px; margin-top:2px;">${bothMaxed ? localized(`Maxed at ${displayedWeight(MAX_ARM_WEIGHT,'lb')} ${unitLabel(data.unit)} — reps go up instead of weight from here. Add sets for extra volume at ${displayedWeight(MAX_ARM_WEIGHT,'lb')} ${unitLabel(data.unit)}.`, `已達 ${displayedWeight(MAX_ARM_WEIGHT,'lb')} ${unitLabel(data.unit)}上限，接下來增加次數。也可以加組增加訓練量。`) : zhLabel("Crushing it? Tap + to add a heavier top set.")}</div>
     </div>
   ` : '';
 
@@ -2989,11 +3024,11 @@ function renderWeekLog(){
       ${meStepperHtml}
       <div class="side-columns">
         <div class="side-col">
-          <div class="side-heading">${zhLabel('LEFT HAND')}${offsetLH>0?` <span style="color:var(--pumpkin); font-weight:600;">+${offsetLH}</span>`:''}</div>
+          <div class="side-heading">${zhLabel('LEFT HAND')}${offsetLH>0?` <span style="color:var(--pumpkin); font-weight:600;">+${displayedWeight(offsetLH,'lb')}</span>`:''}</div>
           ${sideBlock('LH', todaysLH, suggestedLH, targetLH)}
         </div>
         <div class="side-col">
-          <div class="side-heading">${zhLabel('RIGHT HAND')}${offsetRH>0?` <span style="color:var(--pumpkin); font-weight:600;">+${offsetRH}</span>`:''}</div>
+          <div class="side-heading">${zhLabel('RIGHT HAND')}${offsetRH>0?` <span style="color:var(--pumpkin); font-weight:600;">+${displayedWeight(offsetRH,'lb')}</span>`:''}</div>
           ${sideBlock('RH', todaysRH, suggestedRH, targetRH)}
         </div>
       </div>
@@ -3026,9 +3061,9 @@ function renderWeekLog(){
       let weight = targetWeight;
       let reps = targetReps;
       if(!quickPass){
-        const actualWeight = prompt(localized(side+' — weight used for set '+(i+1)+' (lb):', zhLabel(side==='LH'?'LEFT HAND':'RIGHT HAND')+'第 '+(i+1)+' 組使用的重量（磅）：'), targetWeight ?? '');
+        const actualWeight = prompt(localized(side+' — weight used for set '+(i+1)+' ('+data.unit+'):', zhLabel(side==='LH'?'LEFT HAND':'RIGHT HAND')+'第 '+(i+1)+' 組使用的重量（'+unitLabel(data.unit)+'）：'), displayedWeight(targetWeight,'lb') ?? '');
         if(actualWeight===null) return;
-        weight = actualWeight.trim()==='' ? NaN : Number(actualWeight);
+        weight = actualWeight.trim()==='' ? NaN : inputWeight(Number(actualWeight),'lb',targetWeight);
         if(!Number.isFinite(weight) || weight<0){ showToast(zhLabel("Enter a valid weight")); return; }
         const actualReps = prompt(zhLabel("How many reps/seconds did you actually complete?"), targetReps ?? '');
         if(actualReps===null) return;
