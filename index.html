@@ -3075,7 +3075,7 @@ function renderWeekLog(){
       if(!data.logs[ex.name]) data.logs[ex.name]=[];
       data.logs[ex.name].push(entry);
       save();
-      if(quickPass) autoStartRest(true);
+      if(quickPass && !(timerEndAt > Date.now())) autoStartRest(true);
       offerArmLoadReduction(ex, wk, [...todaysAll, entry]);
       renderWeekLog();
     };
