@@ -2991,6 +2991,14 @@ function renderWeekLog(){
   }
   const setCount = isMaxEffort ? Math.max(meSetCount, todaysLH.length, todaysRH.length) : wk.sets;
 
+  function sessionSetWeight(entries, suggested, index){
+    const firstWeight = entries[0]?.weight;
+    if(isMaxEffort && suggested===null && Number.isFinite(firstWeight)){
+      return Math.min(firstWeight + 5*index, MAX_ARM_WEIGHT);
+    }
+    return armSetWeight(wk, suggested, index);
+  }
+
   function sideBlock(side, entries, suggested, sideTarget){
     let html = '';
     for(let i=0;i<setCount;i++){
@@ -2998,7 +3006,7 @@ function renderWeekLog(){
       const isDone = !!entry;
       const isFailed = isDone && entry.failed;
       const isPassed = isDone && !entry.failed;
-      const rowWeight = armSetWeight(wk, suggested, i);
+      const rowWeight = sessionSetWeight(entries, suggested, i);
       html += `
         <div class="side-set-row">
           <div class="side-set-info">
@@ -3016,8 +3024,8 @@ function renderWeekLog(){
 
   const allDone = todaysLH.length>=setCount && todaysRH.length>=setCount;
 
-  const meTopLH = isMaxEffort ? armSetWeight(wk, suggestedLH, setCount-1) : null;
-  const meTopRH = isMaxEffort ? armSetWeight(wk, suggestedRH, setCount-1) : null;
+  const meTopLH = isMaxEffort ? sessionSetWeight(todaysLH, suggestedLH, setCount-1) : null;
+  const meTopRH = isMaxEffort ? sessionSetWeight(todaysRH, suggestedRH, setCount-1) : null;
   const bothMaxed = capLH && capRH;
   const meStepperHtml = isMaxEffort ? `
     <div class="guide-top" style="margin-top:-4px; margin-bottom:14px;">
