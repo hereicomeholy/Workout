@@ -2131,7 +2131,7 @@ function startCountdown(secs){
 
 function tick(){
   if(!timerEndAt) return;
-  const remaining = Math.round((timerEndAt-Date.now())/1000);
+  const remaining = Math.ceil((timerEndAt-Date.now())/1000);
   if(remaining<=0){ finishTimer(); return; }
   updateDisplay(remaining);
   updatePill(remaining);
@@ -2169,7 +2169,6 @@ function finishTimer(){
 
 function updateDisplay(s){ const m=Math.floor(s/60); const ss=s%60; timerDisplay.textContent=m+':'+String(ss).padStart(2,'0'); }
 function updatePill(s){
-  if(overlay.classList.contains('active')){ timerPill.style.display='none'; return; }
   const m=Math.floor(s/60), ss=s%60;
   timerPill.textContent = '⏱ '+m+':'+String(ss).padStart(2,'0')+' '+t('resting');
   timerPill.style.display='block';
@@ -3075,7 +3074,10 @@ function renderWeekLog(){
       if(!data.logs[ex.name]) data.logs[ex.name]=[];
       data.logs[ex.name].push(entry);
       save();
-      if(quickPass && !(timerEndAt > Date.now())) autoStartRest(true);
+      if(btn.dataset.action==='pass'){
+        if(timerEndAt > Date.now()) tick();
+        else autoStartRest(true);
+      }
       offerArmLoadReduction(ex, wk, [...todaysAll, entry]);
       renderWeekLog();
     };
