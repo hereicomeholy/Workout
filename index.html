@@ -287,6 +287,7 @@
   .failed-tag{color:var(--red); font-weight:600;}
   .side-columns{display:flex; gap:10px; margin-top:6px;}
   .side-col{flex:1; min-width:0;}
+  .arm-reference{margin:-3px 0 3px; text-align:center; color:var(--text-dim); font-size:11px; line-height:1.35; white-space:nowrap; font-variant-numeric:tabular-nums;}
   .side-heading{font-size:11px; font-weight:700; color:var(--text-dim); letter-spacing:0.5px; margin-bottom:8px; text-align:center;}
   .last-matching-set{min-height:13px; color:var(--text-dim); font-size:10px; line-height:13px; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
   .side-set-row{display:flex; flex-direction:column; align-items:center; gap:6px; padding:10px 6px; border-bottom:1px solid var(--line); text-align:center;}
@@ -2920,7 +2921,7 @@ function dynamicBackPressureReference(ex, week, side){
 function dynamicReferenceLabel(reference){
   if(!reference) return '';
   const load = displayedWeight(reference.topSet,'lb')+' '+unitLabel(data.unit);
-  return localized(`Day 1 top set · ${load} × ${reference.rpe*10}%`, `第 1 天最重組 · ${load} × ${reference.rpe*10}%`);
+  return localized(`D1 · ${load} × ${reference.rpe*10}%`, `第 1 天 · ${load} × ${reference.rpe*10}%`);
 }
 
 function isDayThreeHold(ex, plan){
@@ -3293,13 +3294,13 @@ function renderWeekLog(){
       <div class="side-columns">
         <div class="side-col">
           <div class="side-heading">${zhLabel('RIGHT HAND')}${!referenceRH && offsetRH>0?` <span style="color:var(--pumpkin); font-weight:600;">+${displayedWeight(offsetRH,'lb')}</span>`:''}</div>
-          ${referenceRH ? `<div class="label">${dynamicReferenceLabel(referenceRH)}</div>` : ''}
+          ${referenceRH ? `<div class="arm-reference">${dynamicReferenceLabel(referenceRH)}</div>` : ''}
           ${lastRH || lastLH ? `<div class="last-matching-set" title="${lastRH}">${lastRH}</div>` : ''}
           ${sideBlock('RH', todaysRH, suggestedRH, targetRH)}
         </div>
         <div class="side-col">
           <div class="side-heading">${zhLabel('LEFT HAND')}${!referenceLH && offsetLH>0?` <span style="color:var(--pumpkin); font-weight:600;">+${displayedWeight(offsetLH,'lb')}</span>`:''}</div>
-          ${referenceLH ? `<div class="label">${dynamicReferenceLabel(referenceLH)}</div>` : ''}
+          ${referenceLH ? `<div class="arm-reference">${dynamicReferenceLabel(referenceLH)}</div>` : ''}
           ${lastRH || lastLH ? `<div class="last-matching-set" title="${lastLH}">${lastLH}</div>` : ''}
           ${sideBlock('LH', todaysLH, suggestedLH, targetLH)}
         </div>
