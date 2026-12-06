@@ -1932,7 +1932,7 @@ function renderHistory(name, el){
       <div class="card">
         ${byDate[d].map((s,i)=>{
           const realIdx = logs.indexOf(s);
-          return `<div class="set-line"><div class="set-idx ${s.failed?'idx-failed':''}">${i+1}</div><div class="vals ${s.failed?'failed':''}" data-hist-edit="${realIdx}" style="cursor:pointer;">${s.side?`<b>${s.side}</b> · `:''}${displayedWeight(s.weight,unit)} ${unitLabel(data.unit)} × ${s.reps} ${t('reps_word')}${s.bbb?' · BBB':''}${s.failed?' · '+t('missed'):''}</div><button class="del-btn" data-hist-del="${realIdx}">✕</button></div>`;
+          return `<div class="set-line"><div class="set-idx ${s.failed?'idx-failed':''}">${i+1}</div><div class="vals ${s.failed?'failed':''}" data-hist-edit="${realIdx}" style="cursor:pointer;">${s.side?`<b>${s.side}</b> · `:''}${displayedWeight(s.weight,unit)} ${unitLabel(data.unit)} × ${loggedSetTarget(name,s)}${s.bbb?' · BBB':''}${s.failed?' · '+t('missed'):''}</div><button class="del-btn" data-hist-del="${realIdx}">✕</button></div>`;
         }).join('')}
       </div>
     </div>
@@ -1946,7 +1946,7 @@ function renderHistory(name, el){
       if(wVal===null) return;
       const w = parseFloat(wVal);
       if(isNaN(w) || w<0){ showToast(zhLabel("Enter a valid weight")); return; }
-      const rVal = prompt(zhLabel("Reps:"), entry.reps);
+      const rVal = prompt(isDayThreeHold(findExercise(name),findExercise(name)?.plan?.[entry.plannedWeek-1]) ? localized("Seconds:", "秒數：") : zhLabel("Reps:"), entry.reps);
       if(rVal===null) return;
       const r = parseInt(rVal);
       if(isNaN(r) || r<0){ showToast(zhLabel("Enter a valid rep count")); return; }
@@ -2340,7 +2340,7 @@ function renderDayDetail(){
       <div style="font-weight:600; font-size:14px; display:flex; justify-content:space-between; align-items:center;">
         <span>${zhLabel(exName)}</span><span style="color:var(--text-dim); font-size:12px;">${isOpen ? '▲' : '▼ '+sets.length}</span>
       </div>
-      ${isOpen ? sets.map((s,i)=>`<div class="set-line"><div class="set-idx ${s.failed?'idx-failed':''}">${i+1}</div><div class="vals ${s.failed?'failed':''}">${displayedWeight(s.weight,isArmwrestlingExercise(exName) ? 'lb' : data.unit)} ${unitLabel(data.unit)} × ${s.reps} ${t('reps_word')}${s.bbb?' · BBB':''}${s.failed?' · '+t('missed'):''}</div></div>`).join('') : ''}
+      ${isOpen ? sets.map((s,i)=>`<div class="set-line"><div class="set-idx ${s.failed?'idx-failed':''}">${i+1}</div><div class="vals ${s.failed?'failed':''}">${displayedWeight(s.weight,isArmwrestlingExercise(exName) ? 'lb' : data.unit)} ${unitLabel(data.unit)} × ${loggedSetTarget(exName,s)}${s.bbb?' · BBB':''}${s.failed?' · '+t('missed'):''}</div></div>`).join('') : ''}
     </div>
   `;
     }).join('');
@@ -2781,6 +2781,26 @@ function renderWeekSelect(){
   });
 }
 
+const DAY_THREE_RPE = [7, 8, 9, 7];
+
+function isDayThreeHold(ex, plan){
+  return ex?.day==='Day 3' && /\bsec hold\b/i.test(plan?.scheme || '');
+}
+function setTargetLabel(target, hold){
+  return hold ? localized(`${target} sec`, `${target} 秒`) : `${target} ${t('reps_word')}`;
+}
+function dayThreeScheme(plan){
+  return (plan.scheme || '').split(' · ').filter(part=>!/^RPE\d+$|^\d+ sec hold$/i.test(part)).join(' · ');
+}
+function dayThreePrescription(ex, plan){
+  const sets = localized(`${plan.sets} sets`, `${plan.sets} 組`);
+  return `${sets} × ${setTargetLabel(plan.target,isDayThreeHold(ex,plan))}`;
+}
+function loggedSetTarget(name, entry){
+  const ex = entry.plannedWeek && findExercise(name);
+  return setTargetLabel(entry.reps, isDayThreeHold(ex, ex?.plan?.[entry.plannedWeek-1]));
+}
+
 function renderWeekExercises(){
   const el = document.getElementById('week-exercises-list');
   const exercises = dayExercises(currentProgramCategory, currentProgramDay);
@@ -2798,6 +2818,7 @@ function renderWeekExercises(){
     }
     applyPlanProgression(e);
     const wk = e.plan[currentProgramWeek];
+    const scheme = currentProgramDay==='Day 3' ? dayThreeScheme(wk) : wk.scheme;
     const offLH = (e.progressOffset && typeof e.progressOffset==='object') ? (e.progressOffset.LH||0) : 0;
     const offRH = (e.progressOffset && typeof e.progressOffset==='object') ? (e.progressOffset.RH||0) : 0;
     const lhW = armSuggestedWeight(wk, offLH), rhW = armSuggestedWeight(wk, offRH);
@@ -2811,7 +2832,7 @@ function renderWeekExercises(){
           <span style="font-weight:600; font-size:14.5px;">${zhLabel(e.name)}</span>
           <span style="font-family:'Barlow Condensed',sans-serif; font-weight:700; font-size:17px;">${weightLabel}</span>
         </div>
-        <div style="color:var(--text-dim); font-size:12.5px;">${localized(`${wk.sets} sets`, `${wk.sets} 組`)} ${wk.scheme ? '· '+planSchemeLabel(wk.scheme) : ''} · ${t('target_word')} ${wk.target}</div>
+        <div style="color:var(--text-dim); font-size:12.5px;">${currentProgramDay==='Day 3' ? `${dayThreePrescription(e,wk)} · RPE ${DAY_THREE_RPE[currentProgramWeek]}${scheme ? ' · '+planSchemeLabel(scheme) : ''}` : `${localized(`${wk.sets} sets`, `${wk.sets} 組`)} ${wk.scheme ? '· '+planSchemeLabel(wk.scheme) : ''} · ${t('target_word')} ${wk.target}`}</div>
       </div>
     `;
   }).join('');
@@ -2971,6 +2992,9 @@ function renderWeekLog(){
   applyPlanProgression(ex);
   ensureSideFields(ex);
   const wk = ex.plan[currentProgramWeek];
+  const isDayThree = currentProgramDay==='Day 3';
+  const isHold = isDayThreeHold(ex,wk);
+  const scheme = isDayThree ? dayThreeScheme(wk) : wk.scheme;
   const offsetLH = ex.progressOffset.LH||0;
   const offsetRH = ex.progressOffset.RH||0;
   const suggestedLH = armSuggestedWeight(wk, offsetLH);
@@ -3011,7 +3035,7 @@ function renderWeekLog(){
         <div class="side-set-row">
           <div class="side-set-info">
             <div class="num">${displayedWeight(isDone ? entry.weight : (rowWeight??'?'),'lb')} ${unitLabel(data.unit)}</div>
-            <div class="reps">${isFailed ? `<span class="failed-tag">${t('missed')} · ${entry.reps}</span>` : (isPassed ? `${entry.reps} ${t('reps_word')} ✓` : `${t('target_word')} ${sideTarget??wk.target}`)}</div>
+            <div class="reps">${isDayThree ? (isDone ? `${isFailed ? t('missed')+' · ' : ''}${setTargetLabel(entry.reps,isHold)}${isPassed?' ✓':''}` : `${t('target_word')} ${setTargetLabel(sideTarget??wk.target,isHold)}`) : (isFailed ? `<span class="failed-tag">${t('missed')} · ${entry.reps}</span>` : (isPassed ? `${entry.reps} ${t('reps_word')} ✓` : `${t('target_word')} ${sideTarget??wk.target}`))}</div>
           </div>
           <div class="set-actions">
             <button class="check-btn ${isPassed?'done':''}" data-side="${side}" data-i="${i}" data-weight="${rowWeight}" data-action="pass" ${isFailed?'disabled':''}>✓</button>
@@ -3042,7 +3066,7 @@ function renderWeekLog(){
   setsEl.innerHTML = `
     <div class="guide-card" style="border-left-color:var(--yellow);">
       <div class="guide-top">
-        <span class="week-badge" style="margin-bottom:0;">${localized(`Week ${currentProgramWeek+1}`, `第 ${currentProgramWeek+1} 週`)} ${wk.scheme ? '· '+planSchemeLabel(wk.scheme) : ''}</span>
+        <span class="week-badge" style="margin-bottom:0;">${localized(`Week ${currentProgramWeek+1}`, `第 ${currentProgramWeek+1} 週`)} ${isDayThree ? '· RPE '+DAY_THREE_RPE[currentProgramWeek]+' · '+dayThreePrescription(ex,wk) : ''} ${scheme ? '· '+planSchemeLabel(scheme) : ''}</span>
       </div>
       ${meStepperHtml}
       <div class="side-columns">
@@ -3088,7 +3112,7 @@ function renderWeekLog(){
         if(actualWeight===null) return;
         weight = actualWeight.trim()==='' ? NaN : inputWeight(Number(actualWeight),'lb',targetWeight);
         if(!Number.isFinite(weight) || weight<0){ showToast(zhLabel("Enter a valid weight")); return; }
-        const actualReps = prompt(zhLabel("How many reps/seconds did you actually complete?"), targetReps ?? '');
+        const actualReps = prompt(isDayThree ? (isHold ? localized("How many seconds did you hold?", "實際維持了幾秒？") : localized("How many reps did you complete?", "實際完成了幾下？")) : zhLabel("How many reps/seconds did you actually complete?"), targetReps ?? '');
         if(actualReps===null) return;
         reps = actualReps.trim()==='' ? NaN : Number(actualReps);
         if(!Number.isInteger(reps) || reps<0){ showToast(zhLabel("Enter a valid number")); return; }
