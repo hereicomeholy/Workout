@@ -2783,6 +2783,28 @@ function renderWeekSelect(){
 
 const DAY_THREE_RPE = [7, 8, 9, 7];
 
+function dynamicBackPressureReference(ex, week, side){
+  if(ex.name!=='Back Pressure (Dynamic)' || ex.day!=='Day 3') return null;
+  const maxEffortWeek = week % 2 === 0 ? 2 : 1;
+  const entries = (data.logs['Back Pressure (Max Effort)'] || []).filter(entry=>
+    entry.side===side && entry.plannedWeek===maxEffortWeek && entry.date<=todayStr() &&
+    !entry.bbb && !entry.failed && entry.reps>=3 && Number.isFinite(entry.weight) && entry.weight>0
+  );
+  const latestDate = entries.reduce((latest, entry)=>entry.date>latest ? entry.date : latest, '');
+  if(!latestDate) return null;
+  const topSet = Math.max(...entries.filter(entry=>entry.date===latestDate).map(entry=>entry.weight));
+  const rpe = DAY_THREE_RPE[week];
+  // Subtract a small tolerance so a converted exact multiple of 5 is not rounded twice.
+  const weight = Math.min(MAX_ARM_WEIGHT, 5*Math.ceil(topSet*rpe/50 - 1e-10));
+  return {topSet, weight, rpe};
+}
+
+function dynamicReferenceLabel(reference){
+  if(!reference) return '';
+  const load = displayedWeight(reference.topSet,'lb')+' '+unitLabel(data.unit);
+  return localized(`Day 1 top set · ${load} × ${reference.rpe*10}%`, `第 1 天最重組 · ${load} × ${reference.rpe*10}%`);
+}
+
 function isDayThreeHold(ex, plan){
   return ex?.day==='Day 3' && /\bsec hold\b/i.test(plan?.scheme || '');
 }
@@ -2821,7 +2843,8 @@ function renderWeekExercises(){
     const scheme = currentProgramDay==='Day 3' ? dayThreeScheme(wk) : wk.scheme;
     const offLH = (e.progressOffset && typeof e.progressOffset==='object') ? (e.progressOffset.LH||0) : 0;
     const offRH = (e.progressOffset && typeof e.progressOffset==='object') ? (e.progressOffset.RH||0) : 0;
-    const lhW = armSuggestedWeight(wk, offLH), rhW = armSuggestedWeight(wk, offRH);
+    const lhW = dynamicBackPressureReference(e,currentProgramWeek,'LH')?.weight ?? armSuggestedWeight(wk,offLH);
+    const rhW = dynamicBackPressureReference(e,currentProgramWeek,'RH')?.weight ?? armSuggestedWeight(wk,offRH);
     const weightLabel = lhW===null ? (typeof wk.weight==='string' && /^\d+(?:\.\d+)?(?:\/\d+(?:\.\d+)?)+$/.test(wk.weight)
       ? wk.weight.split('/').map(value=>displayedWeight(Number(value),'lb')).join('/')+' '+unitLabel(data.unit)
       : '—') :
@@ -2905,6 +2928,11 @@ function applyPlanProgression(ex){
     const suggested = armSuggestedWeight(plan, offset);
     const requiredReps = plan.target + (ex.repBonus[side]||0);
     const reduction = ex.armLoadChoices?.[last.date+'|'+last.plannedWeek];
+    if(entries.some(entry=>entry.dynamicReference)){
+      // The matching Day 1 lift determines the load for a linked hold.
+      ex.progressCheckedUpTo[side] = last.date;
+      return;
+    }
     if(reduction>0 && armSessionAllMissed(plan, (data.logs[ex.name]||[]).filter(
       entry=>entry.date===last.date && entry.plannedWeek===last.plannedWeek && !entry.bbb))){
       ex.progressOffset[side] = suggested===null ? offset - reduction : Math.max(0, suggested-reduction) - plan.weight;
@@ -2997,13 +3025,15 @@ function renderWeekLog(){
   const scheme = isDayThree ? dayThreeScheme(wk) : wk.scheme;
   const offsetLH = ex.progressOffset.LH||0;
   const offsetRH = ex.progressOffset.RH||0;
-  const suggestedLH = armSuggestedWeight(wk, offsetLH);
-  const suggestedRH = armSuggestedWeight(wk, offsetRH);
+  const referenceLH = dynamicBackPressureReference(ex,currentProgramWeek,'LH');
+  const referenceRH = dynamicBackPressureReference(ex,currentProgramWeek,'RH');
+  const suggestedLH = referenceLH?.weight ?? armSuggestedWeight(wk, offsetLH);
+  const suggestedRH = referenceRH?.weight ?? armSuggestedWeight(wk, offsetRH);
   const capLH = suggestedLH===MAX_ARM_WEIGHT;
   const capRH = suggestedRH===MAX_ARM_WEIGHT;
   const baseTarget = typeof wk.target==='number' ? wk.target : null;
-  const targetLH = baseTarget!==null ? baseTarget + (ex.repBonus.LH||0) : null;
-  const targetRH = baseTarget!==null ? baseTarget + (ex.repBonus.RH||0) : null;
+  const targetLH = baseTarget!==null ? baseTarget + (referenceLH ? 0 : ex.repBonus.LH||0) : null;
+  const targetRH = baseTarget!==null ? baseTarget + (referenceRH ? 0 : ex.repBonus.RH||0) : null;
   const todaysAll = (data.logs[ex.name]||[]).filter(s=>s.date===todayStr() && s.plannedWeek===currentProgramWeek+1 && !s.bbb);
   const todaysLH = todaysAll.filter(s=>s.side==='LH');
   const todaysRH = todaysAll.filter(s=>s.side==='RH');
@@ -3071,11 +3101,13 @@ function renderWeekLog(){
       ${meStepperHtml}
       <div class="side-columns">
         <div class="side-col">
-          <div class="side-heading">${zhLabel('RIGHT HAND')}${offsetRH>0?` <span style="color:var(--pumpkin); font-weight:600;">+${displayedWeight(offsetRH,'lb')}</span>`:''}</div>
+          <div class="side-heading">${zhLabel('RIGHT HAND')}${!referenceRH && offsetRH>0?` <span style="color:var(--pumpkin); font-weight:600;">+${displayedWeight(offsetRH,'lb')}</span>`:''}</div>
+          ${referenceRH ? `<div class="label">${dynamicReferenceLabel(referenceRH)}</div>` : ''}
           ${sideBlock('RH', todaysRH, suggestedRH, targetRH)}
         </div>
         <div class="side-col">
-          <div class="side-heading">${zhLabel('LEFT HAND')}${offsetLH>0?` <span style="color:var(--pumpkin); font-weight:600;">+${displayedWeight(offsetLH,'lb')}</span>`:''}</div>
+          <div class="side-heading">${zhLabel('LEFT HAND')}${!referenceLH && offsetLH>0?` <span style="color:var(--pumpkin); font-weight:600;">+${displayedWeight(offsetLH,'lb')}</span>`:''}</div>
+          ${referenceLH ? `<div class="label">${dynamicReferenceLabel(referenceLH)}</div>` : ''}
           ${sideBlock('LH', todaysLH, suggestedLH, targetLH)}
         </div>
       </div>
@@ -3120,13 +3152,14 @@ function renderWeekLog(){
       const failed = (targetWeight!==null && weight<targetWeight) || reps<targetReps;
       const entry = {date:todayStr(), plannedWeek:currentProgramWeek+1, weight, reps, failed, side, targetWeight, targetReps};
       if(!data.logs[ex.name]) data.logs[ex.name]=[];
+      if(side==='LH' ? referenceLH : referenceRH) entry.dynamicReference = true;
       data.logs[ex.name].push(entry);
       save();
       if(btn.dataset.action==='pass'){
         if(timerEndAt > Date.now()) tick();
         else autoStartRest(true);
       }
-      offerArmLoadReduction(ex, wk, [...todaysAll, entry]);
+      if(!referenceLH && !referenceRH) offerArmLoadReduction(ex, wk, [...todaysAll, entry]);
       renderWeekLog();
     };
   });
