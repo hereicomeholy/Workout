@@ -1789,7 +1789,7 @@ function renderTrack531(ex, container, onChange){
   container.querySelectorAll('[data-edit-531], [data-edit-bbb]').forEach(button=>{
     button.onclick = ()=>{
       const entry = button.hasAttribute('data-edit-531')
-        ? todaysSets[Number(button.dataset.edit531)] : todaysBbb[Number(button.dataset.editBbb)];
+        ? todaysSets[Number(button.getAttribute('data-edit-531'))] : todaysBbb[Number(button.dataset.editBbb)];
       editLoggedSet(ex,entry,onChange);
     };
   });
