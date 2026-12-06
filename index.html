@@ -71,6 +71,17 @@
   .load-choice{background:var(--surface); color:var(--text); border:1px solid var(--line); border-radius:14px; max-width:calc(100% - 32px);}
   .load-choice::backdrop{background:rgba(0,0,0,.55);}
   .load-choice form{display:flex; flex-wrap:wrap; gap:8px;}
+  .workout-edit{width:min(340px,calc(100% - 32px));}
+  .workout-edit form{display:grid; gap:12px;}
+  .workout-edit h2{margin:0;}
+  .workout-edit label{display:grid; gap:4px;}
+  .workout-edit label[hidden]{display:none;}
+  .workout-edit .missed-field{display:flex; align-items:center; gap:6px;}
+  .workout-edit input[type="number"]{min-width:0; padding:9px; background:var(--surface-2); color:var(--text); border:1px solid var(--line); border-radius:8px;}
+  .workout-edit .action-row button{margin:0;}
+  .set-edit-value{padding:0; border:0; background:none; color:inherit; font:inherit; text-align:inherit; cursor:pointer;}
+  .set-edit-value .num, .set-edit-value .reps{display:block;}
+  .set-edit-value .num{text-decoration:underline dotted var(--text-dim); text-underline-offset:3px;}
   h1,h2,h3,.num{font-family:'Barlow Condensed',sans-serif; font-weight:800; letter-spacing:0.2px;}
   button{font-family:inherit; cursor:pointer; transition:transform .08s ease, opacity .15s ease, background .15s ease;}
   button:active{transform:scale(0.96);}
@@ -277,6 +288,7 @@
   .side-columns{display:flex; gap:10px; margin-top:6px;}
   .side-col{flex:1; min-width:0;}
   .side-heading{font-size:11px; font-weight:700; color:var(--text-dim); letter-spacing:0.5px; margin-bottom:8px; text-align:center;}
+  .last-matching-set{min-height:13px; color:var(--text-dim); font-size:10px; line-height:13px; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
   .side-set-row{display:flex; flex-direction:column; align-items:center; gap:6px; padding:10px 6px; border-bottom:1px solid var(--line); text-align:center;}
   .side-set-row:last-child{border-bottom:none;}
   .side-set-info .num{font-size:19px; font-family:'Barlow Condensed',sans-serif; font-weight:800; line-height:1;}
@@ -525,6 +537,19 @@
     <button class="rest-btn" value="5" data-zh-text="Reduce 5 lb">Reduce 5 lb</button>
     <button class="rest-btn" value="10" data-zh-text="Reduce 10 lb">Reduce 10 lb</button>
     <button class="rest-btn" value="0" data-zh-text="Keep current weight">Keep current weight</button>
+  </form>
+</dialog>
+
+<dialog id="workout-edit" class="load-choice workout-edit" aria-labelledby="workout-edit-title">
+  <form>
+    <h2 id="workout-edit-title"></h2>
+    <label data-edit-field="first"><span></span><input type="number" min="0" step="any" inputmode="decimal"></label>
+    <label data-edit-field="second"><span></span><input type="number" min="0" step="any" inputmode="decimal"></label>
+    <label class="missed-field" hidden><input type="checkbox"><span></span></label>
+    <div class="action-row">
+      <button class="clear-btn" type="button" data-edit-cancel data-i18n="close">Close</button>
+      <button class="save-btn" type="submit" data-i18n="save">Save</button>
+    </div>
   </form>
 </dialog>
 
@@ -1602,6 +1627,63 @@ function roundWeightFor(w, unit, name){
   return Math.round(w/5)*5;
 }
 
+function openWorkoutEditor(title, fields, onSave, missed){
+  const dialog = document.getElementById('workout-edit');
+  const form = dialog.querySelector('form');
+  dialog.querySelector('h2').textContent = title;
+  const inputs = [...form.querySelectorAll('[data-edit-field]')].map((label,index)=>{
+    const field = fields[index];
+    const input = label.querySelector('input');
+    label.hidden = !field;
+    input.disabled = !field;
+    if(field){
+      label.querySelector('span').textContent = field.label;
+      input.value = field.value ?? '';
+      input.step = field.integer ? '1' : 'any';
+      input.inputMode = field.integer ? 'numeric' : 'decimal';
+      input.required = !field.optional;
+    }
+    return input;
+  });
+  const missedField = form.querySelector('.missed-field');
+  const checkbox = missedField.querySelector('input');
+  missedField.hidden = missed===undefined;
+  checkbox.checked = !!missed;
+  missedField.querySelector('span').textContent = localized('Mark as missed','標記為未達標');
+  form.querySelector('[data-edit-cancel]').onclick = ()=>dialog.close();
+  form.onsubmit = event=>{
+    event.preventDefault();
+    const values = fields.map((_,index)=>inputs[index].value==='' ? null : inputs[index].valueAsNumber);
+    if(values.some(value=>value!==null && !Number.isFinite(value))) return;
+    dialog.close();
+    onSave(values,checkbox.checked);
+  };
+  dialog.showModal();
+}
+
+function editLoggedSet(ex, entry, onChange){
+  const storageUnit = unitFor(ex);
+  const isHold = isDayThreeHold(ex,ex.plan?.[entry.plannedWeek-1]);
+  const targets = entry.plannedWeek ? {weight:entry.targetWeight,reps:entry.targetReps} :
+    entry.bbb ? {reps:10} : entry.week && WEEKS[entry.week-1] && Number.isInteger(entry.idx)
+      ? {reps:parseInt(WEEKS[entry.week-1].reps[entry.idx],10)} : {};
+  const belowTarget = (weight,reps)=>
+    (Number.isFinite(targets.weight) && weight<targets.weight) ||
+    (Number.isFinite(targets.reps) && reps<targets.reps);
+  const manualMiss = !!entry.failed && !belowTarget(entry.weight,entry.reps);
+  openWorkoutEditor(localized('Edit set','編輯組數'), [
+    {label:t('weight_label')+' ('+unitLabel(data.unit)+')',value:displayedWeight(entry.weight,storageUnit)},
+    {label:isHold ? localized('Seconds','秒數') : t('reps_label'),value:entry.reps,integer:true},
+  ], ([weight,reps],markedMissed)=>{
+    if(!(data.logs[ex.name]||[]).includes(entry)) return;
+    entry.weight = inputWeight(weight,storageUnit,entry.weight);
+    entry.reps = reps;
+    entry.failed = markedMissed || belowTarget(entry.weight,reps);
+    save();
+    onChange();
+  }, manualMiss);
+}
+
 function renderTrack531(ex, container, onChange){
   container = container || trackContent;
   onChange = onChange || renderTrack;
@@ -1649,7 +1731,7 @@ function renderTrack531(ex, container, onChange){
     setsHtml += `
       <div class="set-row">
         <div class="set-info">
-          <div class="num">${displayedWeight(weight,u)} ${unitLabel(data.unit)} ${isArmwrestlingExercise(ex.name) ? '' : `<button class="plate-trigger-btn" data-weight="${weight}" data-plate-unit="${u}" title="${zhLabel("Plate calculator")}">🏋️</button>`}</div>
+          <div class="num">${isDone ? `<button type="button" class="set-edit-value" data-edit-531="${i}">${displayedWeight(entry.weight,u)} ${unitLabel(data.unit)} × ${entry.reps}</button>` : `${displayedWeight(weight,u)} ${unitLabel(data.unit)}`} ${isArmwrestlingExercise(ex.name) ? '' : `<button class="plate-trigger-btn" data-weight="${entry?.weight ?? weight}" data-plate-unit="${u}" title="${zhLabel("Plate calculator")}">🏋️</button>`}</div>
           <div class="reps">${Math.round(p*100)}% × ${wk.reps[i]}${isFailed ? ` <span class="failed-tag">${t('missed')} · ${entry.reps} ${t('reps_word')}</span>` : ''}${beatIt ? ` <span style="color:var(--green); font-weight:700;">(+) ${entry.reps} ${t('reps_word')} — TM up next session</span>` : ''}</div>
         </div>
         <div class="set-actions">
@@ -1670,7 +1752,7 @@ function renderTrack531(ex, container, onChange){
     bbbSetsHtml += `
       <div class="set-row">
         <div class="set-info">
-          <div class="num">${displayedWeight(bbbWeight,u)} ${unitLabel(data.unit)} ${isArmwrestlingExercise(ex.name) ? '' : `<button class="plate-trigger-btn" data-weight="${bbbWeight}" data-plate-unit="${u}" title="${zhLabel("Plate calculator")}">🏋️</button>`}</div>
+          <div class="num">${isDone ? `<button type="button" class="set-edit-value" data-edit-bbb="${i}">${displayedWeight(entry.weight,u)} ${unitLabel(data.unit)} × ${entry.reps}</button>` : `${displayedWeight(bbbWeight,u)} ${unitLabel(data.unit)}`} ${isArmwrestlingExercise(ex.name) ? '' : `<button class="plate-trigger-btn" data-weight="${entry?.weight ?? bbbWeight}" data-plate-unit="${u}" title="${zhLabel("Plate calculator")}">🏋️</button>`}</div>
           <div class="reps">50% × 10${isFailed ? ` <span class="failed-tag">${t('missed')} · ${entry.reps} ${t('reps_word')}</span>` : ''}</div>
         </div>
         <div class="set-actions">
@@ -1704,6 +1786,13 @@ function renderTrack531(ex, container, onChange){
     <button class="rest-btn" data-track-rest>${t('start_rest_timer')}</button>
   `;
 
+  container.querySelectorAll('[data-edit-531], [data-edit-bbb]').forEach(button=>{
+    button.onclick = ()=>{
+      const entry = button.hasAttribute('data-edit-531')
+        ? todaysSets[Number(button.dataset.edit531)] : todaysBbb[Number(button.dataset.editBbb)];
+      editLoggedSet(ex,entry,onChange);
+    };
+  });
   container.querySelector('[data-edit-1rm]').onclick=()=>{
     const val = prompt(localized('New 1-rep max ('+data.unit+'):', '新的單次最大重量（'+unitLabel(data.unit)+'）：'), displayedWeight(ex.oneRM,u)||'');
     const num = parseFloat(val);
@@ -1902,10 +1991,14 @@ function renderTodayList(){
   list.innerHTML = all.map((s,i)=>`
     <div class="set-line">
       <div class="set-idx ${s.failed?'idx-failed':''}">${i+1}</div>
-      <div class="vals ${s.failed?'failed':''}">${displayedWeight(s.weight,isArmwrestlingExercise(currentExercise) ? 'lb' : data.unit)} ${unitLabel(data.unit)} × ${s.reps} ${t('reps_word')}${s.failed?' · '+t('missed'):''}</div>
+      <button type="button" class="set-edit-value vals ${s.failed?'failed':''}" data-edit-today="${i}">${displayedWeight(s.weight,isArmwrestlingExercise(currentExercise) ? 'lb' : data.unit)} ${unitLabel(data.unit)} × ${loggedSetTarget(currentExercise,s)}${s.failed?' · '+t('missed'):''}</button>
       <button class="del-btn" data-idx="${i}">✕</button>
     </div>
   `).join('');
+  const ex = findExercise(currentExercise);
+  list.querySelectorAll('[data-edit-today]').forEach(button=>{
+    button.onclick = ()=>editLoggedSet(ex,all[Number(button.dataset.editToday)],renderTrack);
+  });
   list.querySelectorAll('.del-btn').forEach(btn=>{
     btn.onclick=()=>{
       const todaysEntries = data.logs[currentExercise].filter(s=>s.date===todayStr());
@@ -1933,28 +2026,16 @@ function renderHistory(name, el){
       <div class="card">
         ${byDate[d].map((s,i)=>{
           const realIdx = logs.indexOf(s);
-          return `<div class="set-line"><div class="set-idx ${s.failed?'idx-failed':''}">${i+1}</div><div class="vals ${s.failed?'failed':''}" data-hist-edit="${realIdx}" style="cursor:pointer;">${s.side?`<b>${s.side}</b> · `:''}${displayedWeight(s.weight,unit)} ${unitLabel(data.unit)} × ${loggedSetTarget(name,s)}${s.bbb?' · BBB':''}${s.failed?' · '+t('missed'):''}</div><button class="del-btn" data-hist-del="${realIdx}">✕</button></div>`;
+          return `<div class="set-line"><div class="set-idx ${s.failed?'idx-failed':''}">${i+1}</div><button type="button" class="set-edit-value vals ${s.failed?'failed':''}" data-hist-edit="${realIdx}">${s.side?`<b>${s.side}</b> · `:''}${displayedWeight(s.weight,unit)} ${unitLabel(data.unit)} × ${loggedSetTarget(name,s)}${s.bbb?' · BBB':''}${s.failed?' · '+t('missed'):''}</button><button class="del-btn" data-hist-del="${realIdx}">✕</button></div>`;
         }).join('')}
       </div>
     </div>
   `).join('');
-  el.querySelectorAll('[data-hist-edit]').forEach(elm=>{
-    elm.onclick = ()=>{
-      const idx = parseInt(elm.dataset.histEdit);
-      const entry = data.logs[name][idx];
-      if(!entry) return;
-      const wVal = prompt(localized('Weight ('+data.unit+'):', '重量（'+unitLabel(data.unit)+'）：'), displayedWeight(entry.weight,unit));
-      if(wVal===null) return;
-      const w = parseFloat(wVal);
-      if(isNaN(w) || w<0){ showToast(zhLabel("Enter a valid weight")); return; }
-      const rVal = prompt(isDayThreeHold(findExercise(name),findExercise(name)?.plan?.[entry.plannedWeek-1]) ? localized("Seconds:", "秒數：") : zhLabel("Reps:"), entry.reps);
-      if(rVal===null) return;
-      const r = parseInt(rVal);
-      if(isNaN(r) || r<0){ showToast(zhLabel("Enter a valid rep count")); return; }
-      entry.weight = inputWeight(w,unit,entry.weight); entry.reps = r;
-      save();
-      renderHistory(name, el);
-      showToast(zhLabel("Entry updated"));
+  el.querySelectorAll('[data-hist-edit]').forEach(button=>{
+    button.onclick = ()=>{
+      const entry = logs[Number(button.dataset.histEdit)];
+      const ex = findExercise(name);
+      if(ex && entry) editLoggedSet(ex,entry,()=>renderHistory(name,el));
     };
   });
   el.querySelectorAll('[data-hist-del]').forEach(btn=>{
@@ -2564,6 +2645,31 @@ function computePR(name){
   });
   return {hasSides:false, best, isDb, unit};
 }
+function armSheetSetKind(ex, plannedWeek){
+  const plan = ex?.plan?.[plannedWeek-1];
+  const grip = (plan?.scheme || '').split(' · ').find(part=>
+    /^(around thumb|biceps grip|neutral grip)$/i.test(part.trim())
+  );
+  return {grip:grip?.trim().toLowerCase() || '', hold:isDayThreeHold(ex,plan)};
+}
+function armwrestlingRecordRows(ex){
+  const bestByKind = new Map();
+  const hasGrips = ex.plan?.some((_, index)=>armSheetSetKind(ex,index+1).grip);
+  (data.logs[ex.name]||[]).forEach(entry=>{
+    if(entry.failed || entry.bbb || !Number.isFinite(entry.weight) ||
+      !Number.isFinite(entry.reps) || entry.reps<=0) return;
+    const side = entry.side==='RH' || entry.side==='LH' ? entry.side : '';
+    const {grip,hold} = armSheetSetKind(ex,entry.plannedWeek);
+    const key = JSON.stringify([side,grip,hold ? entry.reps : null]);
+    const best = bestByKind.get(key);
+    if(!best || entry.weight>best.weight || (entry.weight===best.weight && entry.reps>best.reps)){
+      const name = zhLabel(ex.name)+(side ? ' ('+side+')' : '');
+      const note = grip ? zhLabel(grip) : hasGrips ? localized('Grip not recorded','未記錄握法') : '';
+      bestByKind.set(key,{name,weight:entry.weight,reps:entry.reps,date:entry.date,unit:'lb',note,hold});
+    }
+  });
+  return [...bestByKind.values()];
+}
 let openRecordsCategory = null;
 function renderRecords(){
   const el = document.getElementById('records-list');
@@ -2571,6 +2677,10 @@ function renderRecords(){
   Object.entries(data.categories).forEach(([cat, exercises])=>{
     byCategory[cat] = [];
     exercises.forEach(ex=>{
+      if(cat==='Armwrestling'){
+        byCategory[cat].push(...armwrestlingRecordRows(ex));
+        return;
+      }
       const pr = computePR(ex.name);
       if(!pr) return;
       if(pr.hasSides){
@@ -2604,7 +2714,7 @@ function renderRecords(){
                 <div class="rname">${r.name}</div>
                 <div class="rdate">${formatDateLabel(r.date)}${r.note?' · '+r.note:''}</div>
               </div>
-              <div class="rval">${displayedWeight(r.weight,r.unit)} ${unitLabel(data.unit)}<span class="sub">× ${r.reps} ${t('reps_word')}</span></div>
+              <div class="rval">${displayedWeight(r.weight,r.unit)} ${unitLabel(data.unit)}<span class="sub">× ${setTargetLabel(r.reps,r.hold)}</span></div>
             </div>
           `).join('')}
         </div>
@@ -2702,6 +2812,13 @@ document.getElementById('monthly-report-btn').onclick = ()=>{
       totalVolume += convertWeightValue(s.weight,isArmwrestlingExercise(name) ? 'lb' : data.unit,data.unit)*s.reps;
       trainingDays.add(s.date);
     });
+    const armExercise = data.categories.Armwrestling?.find(ex=>ex.name===name);
+    if(armExercise){
+      armwrestlingRecordRows(armExercise).forEach(row=>{
+        if(inMonth(row)) prsThisMonth.push([row.name,row.note,row.hold ? setTargetLabel(row.reps,true) : ''].filter(Boolean).join(' · '));
+      });
+      return;
+    }
     const pr = computePR(name);
     if(pr && !pr.hasSides && inMonth(pr.best)) prsThisMonth.push(name);
     if(pr && pr.hasSides){
@@ -2822,6 +2939,32 @@ function dayThreePrescription(ex, plan){
 function loggedSetTarget(name, entry){
   const ex = entry.plannedWeek && findExercise(name);
   return setTargetLabel(entry.reps, isDayThreeHold(ex, ex?.plan?.[entry.plannedWeek-1]));
+}
+
+function lastMatchingArmSessionLabel(ex, plannedWeek, side, target){
+  const plan = ex.plan[plannedWeek-1];
+  const kind = armSheetSetKind(ex, plannedWeek);
+  const maxEffort = /MAX EFFORT/i.test(plan.scheme || '');
+  const today = todayStr();
+  const matching = (data.logs[ex.name] || []).filter(entry=>{
+    const previousPlan = ex.plan[entry.plannedWeek-1];
+    if(!previousPlan || entry.side!==side || !entry.date || entry.date>=today || entry.bbb ||
+      !Number.isFinite(entry.weight) || !Number.isFinite(entry.reps)) return false;
+    const previousKind = armSheetSetKind(ex, entry.plannedWeek);
+    return previousKind.grip===kind.grip && previousKind.hold===kind.hold &&
+      /MAX EFFORT/i.test(previousPlan.scheme || '')===maxEffort &&
+      (!kind.hold || (entry.targetReps ?? previousPlan.target)===target);
+  });
+  const latest = matching.reduce((prior, entry)=>!prior || entry.date>=prior.date ? entry : prior, null);
+  if(!latest) return '';
+  const sets = matching.filter(entry=>entry.date===latest.date && entry.plannedWeek===latest.plannedWeek);
+  const range = values=>{
+    const low = Math.min(...values), high = Math.max(...values);
+    return low===high ? low : `${low}–${high}`;
+  };
+  const weight = range(sets.map(entry=>displayedWeight(entry.weight, 'lb')));
+  const count = range(sets.map(entry=>entry.reps));
+  return localized('Last:', '上次：')+' '+weight+' '+unitLabel(data.unit)+' · '+sets.length+' × '+setTargetLabel(count, kind.hold);
 }
 
 function renderWeekExercises(){
@@ -3066,10 +3209,15 @@ function renderWeekLog(){
   const baseTarget = typeof wk.target==='number' ? wk.target : null;
   const targetLH = baseTarget!==null ? baseTarget + (referenceLH ? 0 : ex.repBonus.LH||0) : null;
   const targetRH = baseTarget!==null ? baseTarget + (referenceRH ? 0 : ex.repBonus.RH||0) : null;
+  const lastRH = lastMatchingArmSessionLabel(ex,currentProgramWeek+1,'RH',targetRH);
+  const lastLH = lastMatchingArmSessionLabel(ex,currentProgramWeek+1,'LH',targetLH);
   const todaysAll = (data.logs[ex.name]||[]).filter(s=>s.date===todayStr() && s.plannedWeek===currentProgramWeek+1 && !s.bbb);
   const todaysLH = todaysAll.filter(s=>s.side==='LH');
   const todaysRH = todaysAll.filter(s=>s.side==='RH');
   const isMaxEffort = /MAX EFFORT/i.test(wk.scheme||'');
+  const sessionKey = todayStr()+'|'+currentProgramWeek;
+  const override = ex.sessionWeight?.key===sessionKey ? ex.sessionWeight : {};
+  const hasOverride = Number.isFinite(override.LH) || Number.isFinite(override.RH);
 
   if(lastMEKey !== (ex.name+currentProgramWeek)){
     lastMEKey = ex.name+currentProgramWeek;
@@ -3093,6 +3241,8 @@ function renderWeekLog(){
       const isFailed = isDone && entry.failed;
       const isPassed = isDone && !entry.failed;
       const rowWeight = sessionSetWeight(entries, suggested, i);
+      const actualWeight = override[side] ?? rowWeight;
+      const shownWeight = (isDone ? entry.weight : actualWeight) ?? '?';
       const holdRow = isHold && !isDone;
       const holdAttempt = armHoldAttempt?.scope===armHoldScope() ? armHoldAttempt : null;
       const isCurrentHold = holdAttempt?.side===side && holdAttempt.index===i;
@@ -3100,8 +3250,11 @@ function renderWeekLog(){
       html += `
         <div class="side-set-row"${holdRow ? ` data-hold-row="${side}-${i}"` : ''}>
           <div class="side-set-info">
-            <div class="num">${displayedWeight(isDone ? entry.weight : (rowWeight??'?'),'lb')} ${unitLabel(data.unit)}</div>
-            <div class="reps">${isDayThree ? (isDone ? `${isFailed ? t('missed')+' · ' : ''}${setTargetLabel(entry.reps,isHold)}${isPassed?' ✓':''}` : `${t('target_word')} ${setTargetLabel(sideTarget??wk.target,isHold)}`) : (isFailed ? `<span class="failed-tag">${t('missed')} · ${entry.reps}</span>` : (isPassed ? `${entry.reps} ${t('reps_word')} ✓` : `${t('target_word')} ${sideTarget??wk.target}`))}</div>
+            ${isDone ? `<button type="button" class="set-edit-value" data-edit-arm-side="${side}" data-edit-arm-index="${i}">` : ''}
+            <span class="num" style="display:block;">${displayedWeight(shownWeight,'lb')} ${unitLabel(data.unit)}</span>
+            <span class="reps" style="display:block;">${isDayThree ? (isDone ? `${isFailed ? t('missed')+' · ' : ''}${setTargetLabel(entry.reps,isHold)}${isPassed?' ✓':''}` : `${t('target_word')} ${setTargetLabel(sideTarget??wk.target,isHold)}`) : (isFailed ? `<span class="failed-tag">${t('missed')} · ${entry.reps}</span>` : (isPassed ? `${entry.reps} ${t('reps_word')} ✓` : `${t('target_word')} ${sideTarget??wk.target}`))}</span>
+            ${isDone ? '</button>' : ''}
+            ${!isDone && rowWeight!==null && rowWeight!==actualWeight ? `<span style="display:block;font-size:11px;color:var(--text-dim);">${localized('Plan','課表')} ${displayedWeight(rowWeight,'lb')} ${unitLabel(data.unit)}</span>` : ''}
           </div>
           ${holdRow ? `<button type="button" class="rest-btn" style="margin:0;padding:6px 10px;" data-start-hold data-hold-side="${side}" data-hold-index="${i}" ${holdReady?'hidden':''} ${holdAttempt || i!==entries.length?'disabled':''}>${localized('Start hold', '開始維持')}</button>` : ''}
           <div class="set-actions" ${holdRow ? `data-hold-result ${holdReady?'':'hidden'}` : ''}>
@@ -3134,17 +3287,20 @@ function renderWeekLog(){
     <div class="guide-card" style="border-left-color:var(--yellow);">
       <div class="guide-top">
         <span class="week-badge" style="margin-bottom:0;">${localized(`Week ${currentProgramWeek+1}`, `第 ${currentProgramWeek+1} 週`)} ${isDayThree ? '· RPE '+DAY_THREE_RPE[currentProgramWeek]+' · '+dayThreePrescription(ex,wk) : ''} ${scheme ? '· '+planSchemeLabel(scheme) : ''}</span>
+        <button type="button" class="edit-1rm" data-session-weight>${hasOverride ? localized('Weight adjusted','已調整重量') : localized('Adjust weight','調整重量')}</button>
       </div>
       ${meStepperHtml}
       <div class="side-columns">
         <div class="side-col">
           <div class="side-heading">${zhLabel('RIGHT HAND')}${!referenceRH && offsetRH>0?` <span style="color:var(--pumpkin); font-weight:600;">+${displayedWeight(offsetRH,'lb')}</span>`:''}</div>
           ${referenceRH ? `<div class="label">${dynamicReferenceLabel(referenceRH)}</div>` : ''}
+          ${lastRH || lastLH ? `<div class="last-matching-set" title="${lastRH}">${lastRH}</div>` : ''}
           ${sideBlock('RH', todaysRH, suggestedRH, targetRH)}
         </div>
         <div class="side-col">
           <div class="side-heading">${zhLabel('LEFT HAND')}${!referenceLH && offsetLH>0?` <span style="color:var(--pumpkin); font-weight:600;">+${displayedWeight(offsetLH,'lb')}</span>`:''}</div>
           ${referenceLH ? `<div class="label">${dynamicReferenceLabel(referenceLH)}</div>` : ''}
+          ${lastRH || lastLH ? `<div class="last-matching-set" title="${lastLH}">${lastLH}</div>` : ''}
           ${sideBlock('LH', todaysLH, suggestedLH, targetLH)}
         </div>
       </div>
@@ -3153,6 +3309,28 @@ function renderWeekLog(){
     <button class="rest-btn" id="week-log-rest">${t('start_rest_timer')}</button>
   `;
   setsEl.querySelector('#week-log-rest').onclick = ()=> openTimer();
+  setsEl.querySelector('[data-session-weight]').onclick = ()=>{
+    const label = unitLabel(data.unit);
+    openWorkoutEditor(localized('Adjust today’s weight','調整今日重量'), [
+      {label:localized('Right hand','右手')+' ('+label+')', value:displayedWeight(override.RH,'lb'), optional:true},
+      {label:localized('Left hand','左手')+' ('+label+')', value:displayedWeight(override.LH,'lb'), optional:true},
+    ].map(field=>({...field,label:field.label+' · '+localized('blank uses plan','留白使用課表')})), ([right,left])=>{
+      if(right===null && left===null) delete ex.sessionWeight;
+      else ex.sessionWeight = {
+        key:sessionKey,
+        RH:right===null ? null : inputWeight(right,'lb',override.RH),
+        LH:left===null ? null : inputWeight(left,'lb',override.LH),
+      };
+      save();
+      renderWeekLog();
+    });
+  };
+  setsEl.querySelectorAll('[data-edit-arm-side]').forEach(button=>{
+    button.onclick = ()=>{
+      const entries = button.dataset.editArmSide==='LH' ? todaysLH : todaysRH;
+      editLoggedSet(ex,entries[Number(button.dataset.editArmIndex)],renderWeekLog);
+    };
+  });
   if(isMaxEffort){
     setsEl.querySelector('#me-minus').onclick = ()=>{ if(meSetCount>Math.max(todaysLH.length,todaysRH.length)) meSetCount--; renderWeekLog(); };
     setsEl.querySelector('#me-plus').onclick = ()=>{ meSetCount++; renderWeekLog(); };
@@ -3190,10 +3368,10 @@ function renderWeekLog(){
       const parsedWeight = parseFloat(btn.dataset.weight);
       const targetWeight = Number.isFinite(parsedWeight) ? parsedWeight : null;
       const targetReps = (side==='LH' ? targetLH : targetRH) ?? wk.target;
-      const quickPass = btn.dataset.action==='pass' && targetWeight!==null;
-      let weight = targetWeight;
+      const quickPass = btn.dataset.action==='pass' && (override[side] ?? targetWeight)!==null;
+      let weight = override[side] ?? targetWeight;
       let reps = targetReps;
-      if(!quickPass && (!isHold || targetWeight===null)){
+      if(!quickPass && !Number.isFinite(override[side]) && (!isHold || targetWeight===null)){
         const actualWeight = prompt(localized(side+' — weight used for set '+(i+1)+' ('+data.unit+'):', zhLabel(side==='LH'?'LEFT HAND':'RIGHT HAND')+'第 '+(i+1)+' 組使用的重量（'+unitLabel(data.unit)+'）：'), displayedWeight(targetWeight,'lb') ?? '');
         if(actualWeight===null) return;
         weight = actualWeight.trim()==='' ? NaN : inputWeight(Number(actualWeight),'lb',targetWeight);
