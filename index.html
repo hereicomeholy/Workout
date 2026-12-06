@@ -282,6 +282,7 @@
   .side-set-info .num{font-size:19px; font-family:'Barlow Condensed',sans-serif; font-weight:800; line-height:1;}
   .side-set-info .reps{color:var(--text-dim); font-size:11px; margin-top:2px;}
   .side-set-row .set-actions{display:flex; gap:6px;}
+  .side-set-row [hidden]{display:none;}
   .side-set-row .check-btn, .side-set-row .fail-btn{width:30px; height:30px; font-size:13px;}
   .set-actions{display:flex; align-items:center; gap:9px;}
   .amrap-input{width:48px; background:var(--surface-2); border:1px solid var(--line); color:var(--text); text-align:center; border-radius:9px; padding:7px 0; font-size:15px;}
@@ -2978,6 +2979,37 @@ function offerArmLoadReduction(ex, plan, entries){
   dialog.showModal();
 }
 
+let armHoldAttempt = null;
+let armHoldInterval = null;
+
+function armHoldScope(){
+  return JSON.stringify([todayStr(), currentExercise, currentProgramWeek]);
+}
+
+function refreshArmHold(){
+  const attempt = armHoldAttempt;
+  if(!attempt) return;
+  const now = Date.now();
+  const done = now >= attempt.endAt;
+  if(done){
+    clearInterval(armHoldInterval);
+    armHoldInterval = null;
+  }
+  if(!screenWeekLog.classList.contains('active') || attempt.scope!==armHoldScope()) return;
+  const row = screenWeekLog.querySelector(`[data-hold-row="${attempt.side}-${attempt.index}"]`);
+  if(!row) return;
+  const button = row.querySelector('[data-start-hold]');
+  button.hidden = done;
+  row.querySelector('[data-hold-result]').hidden = !done;
+  if(done) return;
+  if(now < attempt.goAt){
+    button.textContent = Math.ceil((attempt.goAt-now)/1000);
+  } else {
+    const remaining = setTargetLabel(Math.ceil((attempt.endAt-now)/1000),true);
+    button.textContent = now < attempt.goAt+650 ? localized('GO · ', '開始 · ')+remaining : remaining;
+  }
+}
+
 function renderWeekLog(){
   const outer = document.getElementById('week-log-content');
   const ex = findExercise(currentExercise);
@@ -3061,15 +3093,20 @@ function renderWeekLog(){
       const isFailed = isDone && entry.failed;
       const isPassed = isDone && !entry.failed;
       const rowWeight = sessionSetWeight(entries, suggested, i);
+      const holdRow = isHold && !isDone;
+      const holdAttempt = armHoldAttempt?.scope===armHoldScope() ? armHoldAttempt : null;
+      const isCurrentHold = holdAttempt?.side===side && holdAttempt.index===i;
+      const holdReady = isCurrentHold && Date.now()>=holdAttempt.endAt;
       html += `
-        <div class="side-set-row">
+        <div class="side-set-row"${holdRow ? ` data-hold-row="${side}-${i}"` : ''}>
           <div class="side-set-info">
             <div class="num">${displayedWeight(isDone ? entry.weight : (rowWeight??'?'),'lb')} ${unitLabel(data.unit)}</div>
             <div class="reps">${isDayThree ? (isDone ? `${isFailed ? t('missed')+' · ' : ''}${setTargetLabel(entry.reps,isHold)}${isPassed?' ✓':''}` : `${t('target_word')} ${setTargetLabel(sideTarget??wk.target,isHold)}`) : (isFailed ? `<span class="failed-tag">${t('missed')} · ${entry.reps}</span>` : (isPassed ? `${entry.reps} ${t('reps_word')} ✓` : `${t('target_word')} ${sideTarget??wk.target}`))}</div>
           </div>
-          <div class="set-actions">
-            <button class="check-btn ${isPassed?'done':''}" data-side="${side}" data-i="${i}" data-weight="${rowWeight}" data-action="pass" ${isFailed?'disabled':''}>✓</button>
-            <button class="fail-btn ${isFailed?'done':''}" data-side="${side}" data-i="${i}" data-weight="${rowWeight}" data-action="fail" ${isPassed?'disabled':''}>✕</button>
+          ${holdRow ? `<button type="button" class="rest-btn" style="margin:0;padding:6px 10px;" data-start-hold data-hold-side="${side}" data-hold-index="${i}" ${holdReady?'hidden':''} ${holdAttempt || i!==entries.length?'disabled':''}>${localized('Start hold', '開始維持')}</button>` : ''}
+          <div class="set-actions" ${holdRow ? `data-hold-result ${holdReady?'':'hidden'}` : ''}>
+            ${!(isHold && isFailed) ? `<button class="check-btn ${isPassed?'done':''}" data-side="${side}" data-i="${i}" data-weight="${rowWeight}" data-action="pass" ${isFailed?'disabled':''}>✓</button>` : ''}
+            ${!(isHold && isPassed) ? `<button class="fail-btn ${isFailed?'done':''}" data-side="${side}" data-i="${i}" data-weight="${rowWeight}" data-action="fail" ${isPassed?'disabled':''}>✕</button>` : ''}
           </div>
         </div>`;
     }
@@ -3121,6 +3158,21 @@ function renderWeekLog(){
     setsEl.querySelector('#me-plus').onclick = ()=>{ meSetCount++; renderWeekLog(); };
   }
 
+  setsEl.querySelectorAll('[data-start-hold]').forEach(button=>{
+    button.onclick = ()=>{
+      const side = button.dataset.holdSide;
+      const index = Number(button.dataset.holdIndex);
+      const seconds = (side==='LH' ? targetLH : targetRH) ?? wk.target;
+      const goAt = Date.now()+3000;
+      armHoldAttempt = {scope:armHoldScope(),side,index,goAt,endAt:goAt+seconds*1000};
+      setsEl.querySelectorAll('[data-start-hold]').forEach(el=>{ el.disabled = true; });
+      clearInterval(armHoldInterval);
+      armHoldInterval = setInterval(refreshArmHold,100);
+      refreshArmHold();
+    };
+  });
+  if(isHold) refreshArmHold();
+
   setsEl.querySelectorAll('[data-i]').forEach(btn=>{
     btn.onclick = ()=>{
       const i = parseInt(btn.dataset.i);
@@ -3133,27 +3185,32 @@ function renderWeekLog(){
         save(); renderWeekLog();
         return;
       }
+      if(isHold && (armHoldAttempt?.scope!==armHoldScope() || armHoldAttempt.side!==side ||
+        armHoldAttempt.index!==i || Date.now()<armHoldAttempt.endAt)) return;
       const parsedWeight = parseFloat(btn.dataset.weight);
       const targetWeight = Number.isFinite(parsedWeight) ? parsedWeight : null;
       const targetReps = (side==='LH' ? targetLH : targetRH) ?? wk.target;
       const quickPass = btn.dataset.action==='pass' && targetWeight!==null;
       let weight = targetWeight;
       let reps = targetReps;
-      if(!quickPass){
+      if(!quickPass && (!isHold || targetWeight===null)){
         const actualWeight = prompt(localized(side+' — weight used for set '+(i+1)+' ('+data.unit+'):', zhLabel(side==='LH'?'LEFT HAND':'RIGHT HAND')+'第 '+(i+1)+' 組使用的重量（'+unitLabel(data.unit)+'）：'), displayedWeight(targetWeight,'lb') ?? '');
         if(actualWeight===null) return;
         weight = actualWeight.trim()==='' ? NaN : inputWeight(Number(actualWeight),'lb',targetWeight);
         if(!Number.isFinite(weight) || weight<0){ showToast(zhLabel("Enter a valid weight")); return; }
+      }
+      if(isHold ? btn.dataset.action==='fail' : !quickPass){
         const actualReps = prompt(isDayThree ? (isHold ? localized("How many seconds did you hold?", "實際維持了幾秒？") : localized("How many reps did you complete?", "實際完成了幾下？")) : zhLabel("How many reps/seconds did you actually complete?"), targetReps ?? '');
         if(actualReps===null) return;
         reps = actualReps.trim()==='' ? NaN : Number(actualReps);
         if(!Number.isInteger(reps) || reps<0){ showToast(zhLabel("Enter a valid number")); return; }
       }
-      const failed = (targetWeight!==null && weight<targetWeight) || reps<targetReps;
+      const failed = (isHold && btn.dataset.action==='fail') || (targetWeight!==null && weight<targetWeight) || reps<targetReps;
       const entry = {date:todayStr(), plannedWeek:currentProgramWeek+1, weight, reps, failed, side, targetWeight, targetReps};
       if(!data.logs[ex.name]) data.logs[ex.name]=[];
       if(side==='LH' ? referenceLH : referenceRH) entry.dynamicReference = true;
       data.logs[ex.name].push(entry);
+      if(isHold) armHoldAttempt = null;
       save();
       if(btn.dataset.action==='pass'){
         if(timerEndAt > Date.now()) tick();
