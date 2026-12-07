@@ -1665,7 +1665,7 @@ function openWorkoutEditor(title, fields, onSave, missed){
 function editLoggedSet(ex, entry, onChange){
   const storageUnit = unitFor(ex);
   const isHold = isDayThreeHold(ex,ex.plan?.[entry.plannedWeek-1]);
-  const targets = entry.plannedWeek ? {weight:entry.targetWeight,reps:entry.targetReps} :
+  const targets = entry.plannedWeek ? {weight:entry.sessionTargetWeight ?? entry.targetWeight,reps:entry.targetReps} :
     entry.bbb ? {reps:10} : entry.week && WEEKS[entry.week-1] && Number.isInteger(entry.idx)
       ? {reps:parseInt(WEEKS[entry.week-1].reps[entry.idx],10)} : {};
   const belowTarget = (weight,reps)=>
@@ -3062,6 +3062,23 @@ function armSetMetTarget(entry, plan, suggested, index, requiredReps){
 
 function applyPlanProgression(ex){
   ensureSideFields(ex);
+
+  // Repair completed rep sets recorded against a still-saved session override.
+  const override = ex.sessionWeight;
+  if(override){
+    for(const entry of data.logs[ex.name]||[]){
+      const adjusted = override[entry.side];
+      if(entry.failed && !entry.bbb && !Object.hasOwn(entry,'sessionTargetWeight') &&
+        override.key===entry.date+'|'+(entry.plannedWeek-1) &&
+        Number.isFinite(adjusted) && entry.weight===adjusted &&
+        Number.isFinite(entry.targetWeight) && adjusted<entry.targetWeight &&
+        Number.isFinite(entry.targetReps) && entry.reps>=entry.targetReps &&
+        !isDayThreeHold(ex,ex.plan[entry.plannedWeek-1])){
+        entry.sessionTargetWeight = adjusted;
+        entry.failed = false;
+      }
+    }
+  }
   ['LH','RH'].forEach(side=>{
     const priorLogs = (data.logs[ex.name]||[]).filter(s=>s.date!==todayStr() && s.side===side && ex.plan[s.plannedWeek-1] && !s.bbb);
     const last = priorLogs.reduce((latest, entry)=>!latest || entry.date>=latest.date ? entry : latest, null);
@@ -3384,8 +3401,10 @@ function renderWeekLog(){
         reps = actualReps.trim()==='' ? NaN : Number(actualReps);
         if(!Number.isInteger(reps) || reps<0){ showToast(zhLabel("Enter a valid number")); return; }
       }
-      const failed = (isHold && btn.dataset.action==='fail') || (targetWeight!==null && weight<targetWeight) || reps<targetReps;
-      const entry = {date:todayStr(), plannedWeek:currentProgramWeek+1, weight, reps, failed, side, targetWeight, targetReps};
+      const sessionTargetWeight = override[side] ?? targetWeight;
+      const failed = (isHold && btn.dataset.action==='fail') ||
+        (sessionTargetWeight!==null && weight<sessionTargetWeight) || reps<targetReps;
+      const entry = {date:todayStr(), plannedWeek:currentProgramWeek+1, weight, reps, failed, side, targetWeight, targetReps, sessionTargetWeight};
       if(!data.logs[ex.name]) data.logs[ex.name]=[];
       if(side==='LH' ? referenceLH : referenceRH) entry.dynamicReference = true;
       data.logs[ex.name].push(entry);
