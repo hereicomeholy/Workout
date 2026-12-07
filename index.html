@@ -1216,7 +1216,63 @@ function findExercise(name){
   return null;
 }
 
+const appContent = document.querySelector('.app-content');
+const WORKOUT_HISTORY_KEY = 'workoutScreen';
 let navStack = ['picker'];
+
+function workoutHistoryEntry(){
+  return {
+    stack:navStack.slice(),
+    exercise:currentExercise,
+    category:currentProgramCategory,
+    day:currentProgramDay,
+    week:currentProgramWeek,
+    scrollTop:appContent.scrollTop
+  };
+}
+
+function restoreWorkoutScreen(state){
+  const entry = state?.[WORKOUT_HISTORY_KEY];
+  if(!entry?.stack?.length) return false;
+  const screen = entry.stack[entry.stack.length-1];
+  if(!ALL_SCREENS.some(el=>el.id==='screen-'+screen) ||
+    (screen==='detail' && !findExercise(entry.exercise)) ||
+    (screen==='week-log' && !findExercise(entry.exercise)?.plan?.[entry.week])) return false;
+  navStack = entry.stack.slice();
+  currentExercise = entry.exercise;
+  currentProgramCategory = entry.category;
+  currentProgramDay = entry.day;
+  currentProgramWeek = entry.week;
+  applyScreen(screen);
+  appContent.scrollTop = entry.scrollTop || 0;
+  return true;
+}
+
+function preventPullToRefresh(){
+  let start = null;
+  document.addEventListener('touchstart', event=>{
+    if(event.touches.length!==1){ start = null; return; }
+    const touch = event.touches[0];
+    const scrollers = [];
+    for(let el=event.target; el instanceof Element; el=el.parentElement){
+      if(/^(auto|scroll)$/.test(getComputedStyle(el).overflowY)) scrollers.push(el);
+    }
+    start = {x:touch.clientX, y:touch.clientY, lastY:touch.clientY, scrollers};
+  }, {passive:true});
+  document.addEventListener('touchmove', event=>{
+    if(!start || event.touches.length!==1) return;
+    const touch = event.touches[0];
+    const deltaY = touch.clientY-start.y;
+    const downward = touch.clientY>start.lastY && deltaY>Math.abs(touch.clientX-start.x);
+    start.lastY = touch.clientY;
+    if(downward && event.cancelable && !start.scrollers.some(el=>el.scrollTop>0)){
+      event.preventDefault();
+    }
+  }, {passive:false});
+  const clear = ()=>{ start = null; };
+  document.addEventListener('touchend', clear, {passive:true});
+  document.addEventListener('touchcancel', clear, {passive:true});
+}
 function applyScreen(name){
   ALL_SCREENS.forEach(s=>s.classList.remove('active'));
   const isRoot = navStack.length<=1;
@@ -1230,6 +1286,8 @@ function applyScreen(name){
   } else if(name==='detail'){
     screenDetail.classList.add('active');
     headerTitle.textContent = zhLabel(currentExercise); headerTitle.style.fontSize='19px';
+    setModeUI(findExercise(currentExercise).mode);
+    switchTab('track');
   } else if(name==='calendar'){
     screenCalendar.classList.add('active');
     headerTitle.textContent=t('calendar_header'); headerTitle.style.fontSize='20px';
@@ -1253,19 +1311,29 @@ function applyScreen(name){
     renderProteinCalendar();
   }
 }
-function pushScreen(name){ navStack.push(name); applyScreen(name); }
+function pushScreen(name){
+  const previous = history.state?.[WORKOUT_HISTORY_KEY];
+  if(previous){
+    history.replaceState({[WORKOUT_HISTORY_KEY]:{...previous,scrollTop:appContent.scrollTop}},'');
+  }
+  navStack.push(name);
+  history.pushState({[WORKOUT_HISTORY_KEY]:{...workoutHistoryEntry(),scrollTop:0}},'');
+  applyScreen(name);
+  appContent.scrollTop = 0;
+}
 function popScreen(){
-  navStack.pop();
-  if(navStack.length===0) navStack=['picker'];
-  applyScreen(navStack[navStack.length-1]);
+  if(navStack.length>1) history.back();
 }
 function openExercise(name){
   currentExercise = name;
-  const ex = findExercise(name);
   pushScreen('detail');
-  setModeUI(ex.mode);
-  switchTab('track');
 }
+window.addEventListener('popstate', event=>{
+  if(restoreWorkoutScreen(event.state)) return;
+  navStack = ['picker'];
+  applyScreen('picker');
+  appContent.scrollTop = 0;
+});
 backBtn.onclick = popScreen;
 calendarToggleBtn.onclick = ()=> pushScreen('calendar');
 proteinToggleBtn.onclick = ()=> pushScreen('protein');
@@ -3770,6 +3838,11 @@ document.addEventListener('click', (e)=>{
 });
 
 /* ---------- Init ---------- */
+if(!restoreWorkoutScreen(history.state)){
+  history.replaceState({[WORKOUT_HISTORY_KEY]:workoutHistoryEntry()},'');
+}
+if('scrollRestoration' in history) history.scrollRestoration = 'manual';
+preventPullToRefresh();
 applyStaticI18n();
 setUnit(data.unit);
 applyTheme();
