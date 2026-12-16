@@ -3330,6 +3330,7 @@ function renderWeekLog(){
   const todaysRH = todaysAll.filter(s=>s.side==='RH');
   const sessionKey = todayStr()+'|'+currentProgramWeek;
   const override = ex.sessionWeight?.key===sessionKey ? ex.sessionWeight : {};
+  const setWeights = ex.setWeights?.key===sessionKey ? ex.setWeights.values : {};
   const hasOverride = Number.isFinite(override.LH) || Number.isFinite(override.RH);
 
   const setCount = isMaxEffort ? Math.max(MAX_EFFORT_TOP_SET+1,todaysLH.length,todaysRH.length) : wk.sets;
@@ -3341,8 +3342,9 @@ function renderWeekLog(){
       const isDone = !!entry;
       const isFailed = isDone && entry.failed;
       const isPassed = isDone && !entry.failed;
-      const rowWeight = isMaxEffort ? maxEffortSetWeight(suggested,entries[0]?.weight,i) : suggested;
-      const actualWeight = isMaxEffort ? maxEffortSetWeight(override[side] ?? suggested,entries[0]?.weight,i) : override[side] ?? rowWeight;
+      const enteredWeight = setWeights[side+'-'+i];
+      const rowWeight = enteredWeight ?? (isMaxEffort ? maxEffortSetWeight(suggested,entries[0]?.weight,i) : suggested);
+      const actualWeight = enteredWeight ?? (isMaxEffort ? maxEffortSetWeight(override[side] ?? suggested,entries[0]?.weight,i) : override[side] ?? rowWeight);
       const locked = isMaxEffort && !isDone && !canLogMaxEffortSet(entries,i);
       const shownWeight = (isDone ? entry.weight : actualWeight) ?? '?';
       const holdRow = isHold && !isDone;
@@ -3354,7 +3356,8 @@ function renderWeekLog(){
           <div class="side-set-info">
             ${isMaxEffort && (i===MAX_EFFORT_TOP_SET-1 || i===MAX_EFFORT_TOP_SET) ? `<span class="label">${localized('Set '+(i+1),'第 '+(i+1)+' 組')}</span>` : ''}
             ${isDone ? `<button type="button" class="set-edit-value" data-edit-arm-side="${side}" data-edit-arm-index="${i}">` : ''}
-            <span class="num" style="display:block;">${displayedWeight(shownWeight,'lb')} ${unitLabel(data.unit)}</span>
+            ${isDone ? `<span class="num">${displayedWeight(shownWeight,'lb')} ${unitLabel(data.unit)}</span>` :
+              `<button type="button" class="num set-edit-value" data-arm-weight-side="${side}" data-arm-weight-index="${i}" data-arm-weight="${actualWeight ?? ''}" aria-label="${localized('Edit weight','編輯重量')}: ${displayedWeight(shownWeight,'lb')} ${unitLabel(data.unit)}">${displayedWeight(shownWeight,'lb')} ${unitLabel(data.unit)}</button>`}
             <span class="reps" style="display:block;">${isDayThree ? (isDone ? `${isFailed ? t('missed')+' · ' : ''}${setTargetLabel(entry.reps,isHold)}${isPassed?' ✓':''}` : `${t('target_word')} ${setTargetLabel(sideTarget??wk.target,isHold)}`) : (isFailed ? `<span class="failed-tag">${t('missed')} · ${entry.reps}</span>` : (isPassed ? `${entry.reps} ${t('reps_word')} ✓` : `${t('target_word')} ${sideTarget??wk.target}`))}</span>
             ${isDone ? '</button>' : ''}
             ${!isDone && rowWeight!==null && rowWeight!==actualWeight ? `<span style="display:block;font-size:11px;color:var(--text-dim);">${localized('Plan','課表')} ${displayedWeight(rowWeight,'lb')} ${unitLabel(data.unit)}</span>` : ''}
@@ -3419,6 +3422,20 @@ function renderWeekLog(){
       renderWeekLog();
     });
   };
+  setsEl.querySelectorAll('[data-arm-weight-side]').forEach(button=>{
+    button.onclick = ()=>{
+      const row = button.dataset.armWeightSide+'-'+button.dataset.armWeightIndex;
+      const previous = parseFloat(button.dataset.armWeight);
+      openWorkoutEditor(localized('Edit set weight','編輯本組重量'), [{
+        label:localized('Weight','重量')+' ('+unitLabel(data.unit)+')',
+        value:Number.isFinite(previous) ? displayedWeight(previous,'lb') : '',
+      }], ([weight])=>{
+        ex.setWeights = {key:sessionKey,values:{...setWeights,[row]:inputWeight(weight,'lb',previous)}};
+        save();
+        renderWeekLog();
+      });
+    };
+  });
   setsEl.querySelectorAll('[data-edit-arm-side]').forEach(button=>{
     button.onclick = ()=>{
       const entries = button.dataset.editArmSide==='LH' ? todaysLH : todaysRH;
@@ -3463,7 +3480,7 @@ function renderWeekLog(){
       const quickPass = btn.dataset.action==='pass' && sessionTargetWeight!==null;
       let weight = sessionTargetWeight;
       let reps = targetReps;
-      if(!quickPass && !Number.isFinite(override[side]) && (!isHold || targetWeight===null)){
+      if(!quickPass && !Number.isFinite(setWeights[side+'-'+i]) && !Number.isFinite(override[side]) && (!isHold || targetWeight===null)){
         const actualWeight = prompt(localized(side+' — weight used for set '+(i+1)+' ('+data.unit+'):', zhLabel(side==='LH'?'LEFT HAND':'RIGHT HAND')+'第 '+(i+1)+' 組使用的重量（'+unitLabel(data.unit)+'）：'), displayedWeight(targetWeight,'lb') ?? '');
         if(actualWeight===null) return;
         weight = actualWeight.trim()==='' ? NaN : inputWeight(Number(actualWeight),'lb',targetWeight);
