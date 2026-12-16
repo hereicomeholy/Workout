@@ -33,6 +33,10 @@
   }
   .theme-black .num,
   .theme-black .big-timer{color:var(--red);}
+  .rest-sound-controls{display:flex; align-items:center; flex-wrap:wrap; justify-content:center; gap:8px; margin-top:18px;}
+  .rest-sound-controls label{display:grid; gap:5px; color:#eee; font-size:13px;}
+  .rest-sound-controls select,.rest-sound-controls button{background:var(--surface); color:var(--text); border:1px solid var(--line); padding:8px 10px; border-radius:8px;}
+  .rest-sound-controls button{align-self:end;}
   .theme-black :is(.edit-toggle.active,.cal-day.selected,.reorder-header button,.mode-switch button.active,.fail-btn.done){color:#000;}
   .theme-black .timer-pill{background:#080808; color:var(--red); border-top:1px solid var(--line); box-shadow:none;}
   .theme-black .overlay{background:#000;}
@@ -527,6 +531,10 @@
   <div id="timer-stage" style="display:none; align-items:center; flex-direction:column;">
     <div class="big-timer" id="timer-display">1:30</div>
     <div class="sub" data-i18n="resting">resting</div>
+  </div>
+  <div class="rest-sound-controls">
+    <label><span id="rest-sound-label">Timer sound</span><select id="rest-sound"></select></label>
+    <button type="button" id="rest-sound-preview">Preview</button>
   </div>
   <button class="cancel-btn" id="overlay-cancel" data-i18n="close">Close</button>
   <button class="cancel-btn" id="overlay-stop" style="display:none; color:var(--red);" data-i18n="cancel_timer">Cancel timer</button>
@@ -2210,6 +2218,7 @@ let timerEndAt=null;
 let wakeLock=null;
 
 function openTimer(){
+  syncRestSoundControls();
   overlay.classList.add('active');
   if(timerEndAt){
     presetStage.style.display='none';
@@ -2265,6 +2274,7 @@ function closeLiveNotification(){
 
 let lastNotifiedSecond = null;
 function startCountdown(secs){
+  prepareRestAudio();
   presetStage.style.display='none'; timerStage.style.display='flex';
   document.getElementById('overlay-stop').style.display='inline-block';
   timerEndAt = Date.now() + secs*1000;
@@ -2341,18 +2351,81 @@ function updatePill(s){
 }
 timerPill.onclick=()=>openTimer();
 
-function beep(){
+const REST_SOUNDS = {
+  classic:{name:['Classic beeps','經典嗶聲'],wave:'sine',notes:[[0,880,.35],[.5,880,.35],[1,880,.35]]},
+  chime:{name:['Soft chime','柔和鈴聲'],wave:'sine',notes:[[0,659,.24],[.21,880,.38]]},
+  rising:{name:['Rising tones','上升音調'],wave:'triangle',notes:[[0,523,.16],[.19,659,.16],[.38,784,.33]]},
+  alarm:{name:['Urgent ring','急促鈴聲'],wave:'triangle',notes:[[0,980,.14],[.18,700,.14],[.36,980,.14],[.54,700,.14],[.72,980,.26]]},
+};
+const restSoundSelect = document.getElementById('rest-sound');
+const restSoundPreview = document.getElementById('rest-sound-preview');
+let restAudio = null;
+let restSoundPlayback = 0;
+let playingRestTones = [];
+
+function selectedRestSound(){
+  return Object.hasOwn(REST_SOUNDS,data.restSound) ? data.restSound : 'classic';
+}
+
+function syncRestSoundControls(){
+  document.getElementById('rest-sound-label').textContent = localized('Timer sound','計時器鈴聲');
+  restSoundPreview.textContent = localized('Preview','試聽');
+  restSoundSelect.replaceChildren(...Object.entries(REST_SOUNDS).map(([id,sound])=>
+    new Option(localized(...sound.name),id)
+  ));
+  restSoundSelect.value = selectedRestSound();
+}
+
+restSoundSelect.onchange = ()=>{
+  data.restSound = restSoundSelect.value;
+  save();
+};
+restSoundPreview.onclick = ()=>beep();
+
+function prepareRestAudio(){
   try{
-    const ctx=new (window.AudioContext||window.webkitAudioContext)();
-    [0,0.5,1.0].forEach(delay=>{
-      const osc=ctx.createOscillator(); const gain=ctx.createGain();
-      osc.connect(gain); gain.connect(ctx.destination);
-      osc.frequency.value=880;
-      gain.gain.setValueAtTime(0.25, ctx.currentTime+delay);
-      osc.start(ctx.currentTime+delay);
-      osc.stop(ctx.currentTime+delay+0.35);
-    });
-  }catch(e){}
+    const Audio = window.AudioContext || window.webkitAudioContext;
+    if(!Audio) return null;
+    restAudio ??= new Audio();
+    if(restAudio.state!=='running') restAudio.resume().catch(()=>{});
+    return restAudio;
+  }catch{
+    return null;
+  }
+}
+
+async function beep(){
+  const ctx = prepareRestAudio();
+  if(!ctx) return;
+  const playback = ++restSoundPlayback;
+  const sound = REST_SOUNDS[selectedRestSound()];
+  try{
+    if(ctx.state!=='running') await ctx.resume();
+    if(playback!==restSoundPlayback) return;
+    playingRestTones.splice(0).forEach(tone=>tone.stop());
+    const startAt = ctx.currentTime;
+    for(const [delay,frequency,duration] of sound.notes){
+      const tone = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const start = startAt+delay;
+      tone.type = sound.wave;
+      tone.frequency.value = frequency;
+      tone.connect(gain);
+      gain.connect(ctx.destination);
+      gain.gain.setValueAtTime(0,start);
+      gain.gain.linearRampToValueAtTime(.25,start+.012);
+      gain.gain.setValueAtTime(.25,start+duration*.65);
+      gain.gain.linearRampToValueAtTime(0,start+duration);
+      playingRestTones.push(tone);
+      tone.onended = ()=>{
+        playingRestTones = playingRestTones.filter(active=>active!==tone);
+        tone.disconnect();
+        gain.disconnect();
+      };
+      tone.start(start);
+      tone.stop(start+duration);
+    }
+  }catch{}
 }
 
 async function requestWakeLock(){
