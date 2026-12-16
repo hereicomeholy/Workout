@@ -1192,8 +1192,6 @@ let currentExercise = null;
 let currentProgramCategory = null;
 let currentProgramWeek = null;
 let currentProgramDay = null;
-let meSetCount = 8;
-let lastMEKey = null;
 const screenPicker = document.getElementById('screen-picker');
 const screenDetail = document.getElementById('screen-detail');
 const screenCalendar = document.getElementById('screen-calendar');
@@ -2910,7 +2908,38 @@ document.getElementById('monthly-report-btn').onclick = ()=>{
 };
 
 /* ---------- Weekly-program flow (Day -> auto Week -> Exercise -> Sets) ---------- */
-const MAX_ARM_WEIGHT = 90; // heaviest weight the user's equipment can load; progression switches to reps beyond this
+const MAX_ARM_WEIGHT = 90;
+const MAX_EFFORT_TOP_SET = 7;
+const MAX_EFFORT_REPS = 3;
+
+function isArmMaxEffort(plan){
+  return /MAX EFFORT/i.test(plan?.scheme || '');
+}
+
+function maxEffortTopWeight(ex, plannedWeek, side){
+  const grip = armSheetSetKind(ex,plannedWeek).grip;
+  const date = todayStr();
+  let best = null;
+  for(const entry of data.logs[ex.name]||[]){
+    if(entry.side!==side || !entry.date || entry.date>=date || entry.failed || entry.bbb ||
+      !(entry.reps>=MAX_EFFORT_REPS) || !Number.isFinite(entry.weight) || entry.weight<=0 ||
+      !isArmMaxEffort(ex.plan[entry.plannedWeek-1]) ||
+      armSheetSetKind(ex,entry.plannedWeek).grip!==grip) continue;
+    best = Math.max(best ?? 0, entry.weight);
+  }
+  return best===null ? armSuggestedWeight(ex.plan[plannedWeek-1],0) : Math.min(best,MAX_ARM_WEIGHT);
+}
+
+function maxEffortSetWeight(topWeight, firstWeight, index){
+  if(topWeight===null && !Number.isFinite(firstWeight)) return null;
+  const weight = topWeight===null ? firstWeight+5*index : topWeight+5*(index-MAX_EFFORT_TOP_SET+1);
+  return Math.max(0,Math.min(weight,MAX_ARM_WEIGHT));
+}
+
+function canLogMaxEffortSet(entries, index){
+  return index===entries.length && index<=MAX_EFFORT_TOP_SET &&
+    entries.every(entry=>!entry.failed && entry.reps>=MAX_EFFORT_REPS);
+}
 const ARMWRESTLING_DAYS = ['Day 1','Day 2','Day 3','Day 4'];
 function getArmCursor(){
   if(!data.armwrestlingCursor) data.armwrestlingCursor = {day:'Day 1', week:0};
@@ -3057,12 +3086,12 @@ function renderWeekExercises(){
     const scheme = currentProgramDay==='Day 3' ? dayThreeScheme(wk) : wk.scheme;
     const offLH = (e.progressOffset && typeof e.progressOffset==='object') ? (e.progressOffset.LH||0) : 0;
     const offRH = (e.progressOffset && typeof e.progressOffset==='object') ? (e.progressOffset.RH||0) : 0;
-    const lhW = dynamicBackPressureReference(e,currentProgramWeek,'LH')?.weight ?? armSuggestedWeight(wk,offLH);
-    const rhW = dynamicBackPressureReference(e,currentProgramWeek,'RH')?.weight ?? armSuggestedWeight(wk,offRH);
-    const weightLabel = lhW===null ? (typeof wk.weight==='string' && /^\d+(?:\.\d+)?(?:\/\d+(?:\.\d+)?)+$/.test(wk.weight)
+    const lhW = isArmMaxEffort(wk) ? maxEffortTopWeight(e,currentProgramWeek+1,'LH') : dynamicBackPressureReference(e,currentProgramWeek,'LH')?.weight ?? armSuggestedWeight(wk,offLH);
+    const rhW = isArmMaxEffort(wk) ? maxEffortTopWeight(e,currentProgramWeek+1,'RH') : dynamicBackPressureReference(e,currentProgramWeek,'RH')?.weight ?? armSuggestedWeight(wk,offRH);
+    const weightLabel = lhW===null && rhW===null ? (typeof wk.weight==='string' && /^\d+(?:\.\d+)?(?:\/\d+(?:\.\d+)?)+$/.test(wk.weight)
       ? wk.weight.split('/').map(value=>displayedWeight(Number(value),'lb')).join('/')+' '+unitLabel(data.unit)
       : '—') :
-      lhW===rhW ? displayedWeight(lhW,'lb')+' '+unitLabel(data.unit) : `L ${displayedWeight(lhW,'lb')} · R ${displayedWeight(rhW,'lb')} ${unitLabel(data.unit)}`;
+      lhW===rhW ? displayedWeight(lhW,'lb')+' '+unitLabel(data.unit) : `L ${displayedWeight(lhW??'?','lb')} · R ${displayedWeight(rhW??'?','lb')} ${unitLabel(data.unit)}`;
     return `
       <div class="exercise-item" data-ex-open="${e.name}" style="border-radius:14px; border:1px solid var(--line); margin-bottom:10px; background:var(--surface); padding:15px 17px; flex-direction:column; align-items:stretch; gap:4px;">
         <div style="display:flex; justify-content:space-between; align-items:center;">
@@ -3118,13 +3147,8 @@ function armSuggestedWeight(plan, offset){
   return Number.isFinite(plan.weight) ? Math.max(0, Math.min(plan.weight + offset, MAX_ARM_WEIGHT)) : null;
 }
 
-function armSetWeight(plan, suggested, index){
-  if(suggested===null || suggested===MAX_ARM_WEIGHT || !/MAX EFFORT/i.test(plan.scheme||'')) return suggested;
-  return Math.max(0, Math.min(suggested + 5*(index-plan.sets+1), MAX_ARM_WEIGHT));
-}
-
-function armSetMetTarget(entry, plan, suggested, index, requiredReps){
-  const weight = Object.hasOwn(entry, 'targetWeight') ? entry.targetWeight : armSetWeight(plan, suggested, index);
+function armSetMetTarget(entry, suggested, requiredReps){
+  const weight = Object.hasOwn(entry, 'targetWeight') ? entry.targetWeight : suggested;
   return Number.isFinite(weight) && !entry.failed &&
     entry.weight >= weight && entry.reps >= (entry.targetReps ?? requiredReps);
 }
@@ -3154,6 +3178,10 @@ function applyPlanProgression(ex){
     if(!last || ex.progressCheckedUpTo[side]===last.date) return;
 
     const plan = ex.plan[last.plannedWeek-1];
+    if(isArmMaxEffort(plan)){
+      ex.progressCheckedUpTo[side] = last.date;
+      return;
+    }
     const entries = priorLogs.filter(s=>s.date===last.date && s.plannedWeek===last.plannedWeek).slice(0, plan.sets);
     const offset = ex.progressOffset[side]||0;
     const suggested = armSuggestedWeight(plan, offset);
@@ -3168,7 +3196,7 @@ function applyPlanProgression(ex){
       entry=>entry.date===last.date && entry.plannedWeek===last.plannedWeek && !entry.bbb))){
       ex.progressOffset[side] = suggested===null ? offset - reduction : Math.max(0, suggested-reduction) - plan.weight;
     } else if(suggested!==null && entries.length===plan.sets &&
-      entries.every((entry, index)=>armSetMetTarget(entry, plan, suggested, index, requiredReps))){
+      entries.every(entry=>armSetMetTarget(entry, suggested, requiredReps))){
       if(suggested===MAX_ARM_WEIGHT){
         ex.repBonus[side] = (ex.repBonus[side]||0) + 1;
         showToast(localized(ex.name+' ('+side+') — rep target increased by 1', zhLabel(ex.name)+'（'+zhLabel(side==='LH'?'LEFT HAND':'RIGHT HAND')+'）目標增加 1 下'));
@@ -3284,41 +3312,27 @@ function renderWeekLog(){
   const wk = ex.plan[currentProgramWeek];
   const isDayThree = currentProgramDay==='Day 3';
   const isHold = isDayThreeHold(ex,wk);
+  const isMaxEffort = isArmMaxEffort(wk);
   const scheme = isDayThree ? dayThreeScheme(wk) : wk.scheme;
   const offsetLH = ex.progressOffset.LH||0;
   const offsetRH = ex.progressOffset.RH||0;
   const referenceLH = dynamicBackPressureReference(ex,currentProgramWeek,'LH');
   const referenceRH = dynamicBackPressureReference(ex,currentProgramWeek,'RH');
-  const suggestedLH = referenceLH?.weight ?? armSuggestedWeight(wk, offsetLH);
-  const suggestedRH = referenceRH?.weight ?? armSuggestedWeight(wk, offsetRH);
-  const capLH = suggestedLH===MAX_ARM_WEIGHT;
-  const capRH = suggestedRH===MAX_ARM_WEIGHT;
+  const suggestedLH = isMaxEffort ? maxEffortTopWeight(ex,currentProgramWeek+1,'LH') : referenceLH?.weight ?? armSuggestedWeight(wk, offsetLH);
+  const suggestedRH = isMaxEffort ? maxEffortTopWeight(ex,currentProgramWeek+1,'RH') : referenceRH?.weight ?? armSuggestedWeight(wk, offsetRH);
   const baseTarget = typeof wk.target==='number' ? wk.target : null;
-  const targetLH = baseTarget!==null ? baseTarget + (referenceLH ? 0 : ex.repBonus.LH||0) : null;
-  const targetRH = baseTarget!==null ? baseTarget + (referenceRH ? 0 : ex.repBonus.RH||0) : null;
+  const targetLH = isMaxEffort ? MAX_EFFORT_REPS : baseTarget!==null ? baseTarget + (referenceLH ? 0 : ex.repBonus.LH||0) : null;
+  const targetRH = isMaxEffort ? MAX_EFFORT_REPS : baseTarget!==null ? baseTarget + (referenceRH ? 0 : ex.repBonus.RH||0) : null;
   const lastRH = lastMatchingArmSessionLabel(ex,currentProgramWeek+1,'RH',targetRH);
   const lastLH = lastMatchingArmSessionLabel(ex,currentProgramWeek+1,'LH',targetLH);
   const todaysAll = (data.logs[ex.name]||[]).filter(s=>s.date===todayStr() && s.plannedWeek===currentProgramWeek+1 && !s.bbb);
   const todaysLH = todaysAll.filter(s=>s.side==='LH');
   const todaysRH = todaysAll.filter(s=>s.side==='RH');
-  const isMaxEffort = /MAX EFFORT/i.test(wk.scheme||'');
   const sessionKey = todayStr()+'|'+currentProgramWeek;
   const override = ex.sessionWeight?.key===sessionKey ? ex.sessionWeight : {};
   const hasOverride = Number.isFinite(override.LH) || Number.isFinite(override.RH);
 
-  if(lastMEKey !== (ex.name+currentProgramWeek)){
-    lastMEKey = ex.name+currentProgramWeek;
-    meSetCount = wk.sets;
-  }
-  const setCount = isMaxEffort ? Math.max(meSetCount, todaysLH.length, todaysRH.length) : wk.sets;
-
-  function sessionSetWeight(entries, suggested, index){
-    const firstWeight = entries[0]?.weight;
-    if(isMaxEffort && suggested===null && Number.isFinite(firstWeight)){
-      return Math.min(firstWeight + 5*index, MAX_ARM_WEIGHT);
-    }
-    return armSetWeight(wk, suggested, index);
-  }
+  const setCount = isMaxEffort ? Math.max(MAX_EFFORT_TOP_SET+1,todaysLH.length,todaysRH.length) : wk.sets;
 
   function sideBlock(side, entries, suggested, sideTarget){
     let html = '';
@@ -3327,8 +3341,9 @@ function renderWeekLog(){
       const isDone = !!entry;
       const isFailed = isDone && entry.failed;
       const isPassed = isDone && !entry.failed;
-      const rowWeight = sessionSetWeight(entries, suggested, i);
-      const actualWeight = override[side] ?? rowWeight;
+      const rowWeight = isMaxEffort ? maxEffortSetWeight(suggested,entries[0]?.weight,i) : suggested;
+      const actualWeight = isMaxEffort ? maxEffortSetWeight(override[side] ?? suggested,entries[0]?.weight,i) : override[side] ?? rowWeight;
+      const locked = isMaxEffort && !isDone && !canLogMaxEffortSet(entries,i);
       const shownWeight = (isDone ? entry.weight : actualWeight) ?? '?';
       const holdRow = isHold && !isDone;
       const holdAttempt = armHoldAttempt?.scope===armHoldScope() ? armHoldAttempt : null;
@@ -3337,6 +3352,7 @@ function renderWeekLog(){
       html += `
         <div class="side-set-row"${holdRow ? ` data-hold-row="${side}-${i}"` : ''}>
           <div class="side-set-info">
+            ${isMaxEffort && (i===MAX_EFFORT_TOP_SET-1 || i===MAX_EFFORT_TOP_SET) ? `<span class="label">${localized('Set '+(i+1),'第 '+(i+1)+' 組')}</span>` : ''}
             ${isDone ? `<button type="button" class="set-edit-value" data-edit-arm-side="${side}" data-edit-arm-index="${i}">` : ''}
             <span class="num" style="display:block;">${displayedWeight(shownWeight,'lb')} ${unitLabel(data.unit)}</span>
             <span class="reps" style="display:block;">${isDayThree ? (isDone ? `${isFailed ? t('missed')+' · ' : ''}${setTargetLabel(entry.reps,isHold)}${isPassed?' ✓':''}` : `${t('target_word')} ${setTargetLabel(sideTarget??wk.target,isHold)}`) : (isFailed ? `<span class="failed-tag">${t('missed')} · ${entry.reps}</span>` : (isPassed ? `${entry.reps} ${t('reps_word')} ✓` : `${t('target_word')} ${sideTarget??wk.target}`))}</span>
@@ -3345,29 +3361,20 @@ function renderWeekLog(){
           </div>
           ${holdRow ? `<button type="button" class="rest-btn" style="margin:0;padding:6px 10px;" data-start-hold data-hold-side="${side}" data-hold-index="${i}" ${holdReady?'hidden':''} ${holdAttempt || i!==entries.length?'disabled':''}>${localized('Start hold', '開始維持')}</button>` : ''}
           <div class="set-actions" ${holdRow ? `data-hold-result ${holdReady?'':'hidden'}` : ''}>
-            ${!(isHold && isFailed) ? `<button class="check-btn ${isPassed?'done':''}" data-side="${side}" data-i="${i}" data-weight="${rowWeight}" data-action="pass" ${isFailed?'disabled':''}>✓</button>` : ''}
-            ${!(isHold && isPassed) ? `<button class="fail-btn ${isFailed?'done':''}" data-side="${side}" data-i="${i}" data-weight="${rowWeight}" data-action="fail" ${isPassed?'disabled':''}>✕</button>` : ''}
+            ${!(isHold && isFailed) ? `<button class="check-btn ${isPassed?'done':''}" data-side="${side}" data-i="${i}" data-weight="${rowWeight}" data-session-target="${actualWeight}" data-action="pass" ${(isFailed||locked)?'disabled':''}>✓</button>` : ''}
+            ${!(isHold && isPassed) ? `<button class="fail-btn ${isFailed?'done':''}" data-side="${side}" data-i="${i}" data-weight="${rowWeight}" data-session-target="${actualWeight}" data-action="fail" ${(isPassed||locked)?'disabled':''}>✕</button>` : ''}
           </div>
         </div>`;
     }
     return html;
   }
 
-  const allDone = todaysLH.length>=setCount && todaysRH.length>=setCount;
-
-  const meTopLH = isMaxEffort ? sessionSetWeight(todaysLH, suggestedLH, setCount-1) : null;
-  const meTopRH = isMaxEffort ? sessionSetWeight(todaysRH, suggestedRH, setCount-1) : null;
-  const bothMaxed = capLH && capRH;
+  const allDone = !isMaxEffort && todaysLH.length>=setCount && todaysRH.length>=setCount;
   const meStepperHtml = isMaxEffort ? `
-    <div class="guide-top" style="margin-top:-4px; margin-bottom:14px;">
-      <span class="label" style="margin-bottom:0;">${localized(`Sets today (top set = LH ${displayedWeight(meTopLH??'?','lb')} / RH ${displayedWeight(meTopRH??'?','lb')} ${unitLabel(data.unit)})`, `今日組數（最重一組：左手 ${displayedWeight(meTopLH??'?','lb')}／右手 ${displayedWeight(meTopRH??'?','lb')} ${unitLabel(data.unit)}）`)}</span>
-      <div style="display:flex; align-items:center; gap:10px;">
-        <button class="step-btn" style="width:34px; height:34px; font-size:18px;" id="me-minus">−</button>
-        <span style="font-family:'Barlow Condensed',sans-serif; font-weight:700; font-size:18px; min-width:20px; text-align:center;">${meSetCount}</span>
-        <button class="step-btn" style="width:34px; height:34px; font-size:18px;" id="me-plus">+</button>
-      </div>
-      <div style="color:var(--text-dim); font-size:12px; margin-top:2px;">${bothMaxed ? localized(`Maxed at ${displayedWeight(MAX_ARM_WEIGHT,'lb')} ${unitLabel(data.unit)} — reps go up instead of weight from here. Add sets for extra volume at ${displayedWeight(MAX_ARM_WEIGHT,'lb')} ${unitLabel(data.unit)}.`, `已達 ${displayedWeight(MAX_ARM_WEIGHT,'lb')} ${unitLabel(data.unit)}上限，接下來增加次數。也可以加組增加訓練量。`) : zhLabel("Crushing it? Tap + to add a heavier top set.")}</div>
-    </div>
+    <p class="label" style="font-size:12px;color:var(--text-dim);margin:0 0 10px;">
+      ${localized('3 reps per set. Hit set 7 to unlock set 8. Stop on a missed set.',
+        '每組 3 下。完成第 7 組後解鎖第 8 組，未達標就停止。')}
+    </p>
   ` : '';
 
   setsEl.innerHTML = `
@@ -3379,13 +3386,13 @@ function renderWeekLog(){
       ${meStepperHtml}
       <div class="side-columns">
         <div class="side-col">
-          <div class="side-heading">${zhLabel('RIGHT HAND')}${!referenceRH && offsetRH>0?` <span style="color:var(--pumpkin); font-weight:600;">+${displayedWeight(offsetRH,'lb')}</span>`:''}</div>
+          <div class="side-heading">${zhLabel('RIGHT HAND')}${!isMaxEffort && !referenceRH && offsetRH>0?` <span style="color:var(--pumpkin); font-weight:600;">+${displayedWeight(offsetRH,'lb')}</span>`:''}</div>
           ${referenceRH ? `<div class="arm-reference">${dynamicReferenceLabel(referenceRH)}</div>` : ''}
           ${lastRH || lastLH ? `<div class="last-matching-set" title="${lastRH}">${lastRH}</div>` : ''}
           ${sideBlock('RH', todaysRH, suggestedRH, targetRH)}
         </div>
         <div class="side-col">
-          <div class="side-heading">${zhLabel('LEFT HAND')}${!referenceLH && offsetLH>0?` <span style="color:var(--pumpkin); font-weight:600;">+${displayedWeight(offsetLH,'lb')}</span>`:''}</div>
+          <div class="side-heading">${zhLabel('LEFT HAND')}${!isMaxEffort && !referenceLH && offsetLH>0?` <span style="color:var(--pumpkin); font-weight:600;">+${displayedWeight(offsetLH,'lb')}</span>`:''}</div>
           ${referenceLH ? `<div class="arm-reference">${dynamicReferenceLabel(referenceLH)}</div>` : ''}
           ${lastRH || lastLH ? `<div class="last-matching-set" title="${lastLH}">${lastLH}</div>` : ''}
           ${sideBlock('LH', todaysLH, suggestedLH, targetLH)}
@@ -3398,7 +3405,7 @@ function renderWeekLog(){
   setsEl.querySelector('#week-log-rest').onclick = ()=> openTimer();
   setsEl.querySelector('[data-session-weight]').onclick = ()=>{
     const label = unitLabel(data.unit);
-    openWorkoutEditor(localized('Adjust today’s weight','調整今日重量'), [
+    openWorkoutEditor(isMaxEffort ? localized('Adjust set 7 weight','調整第 7 組重量') : localized('Adjust today’s weight','調整今日重量'), [
       {label:localized('Right hand','右手')+' ('+label+')', value:displayedWeight(override.RH,'lb'), optional:true},
       {label:localized('Left hand','左手')+' ('+label+')', value:displayedWeight(override.LH,'lb'), optional:true},
     ].map(field=>({...field,label:field.label+' · '+localized('blank uses plan','留白使用課表')})), ([right,left])=>{
@@ -3418,11 +3425,6 @@ function renderWeekLog(){
       editLoggedSet(ex,entries[Number(button.dataset.editArmIndex)],renderWeekLog);
     };
   });
-  if(isMaxEffort){
-    setsEl.querySelector('#me-minus').onclick = ()=>{ if(meSetCount>Math.max(todaysLH.length,todaysRH.length)) meSetCount--; renderWeekLog(); };
-    setsEl.querySelector('#me-plus').onclick = ()=>{ meSetCount++; renderWeekLog(); };
-  }
-
   setsEl.querySelectorAll('[data-start-hold]').forEach(button=>{
     button.onclick = ()=>{
       const side = button.dataset.holdSide;
@@ -3455,8 +3457,11 @@ function renderWeekLog(){
       const parsedWeight = parseFloat(btn.dataset.weight);
       const targetWeight = Number.isFinite(parsedWeight) ? parsedWeight : null;
       const targetReps = (side==='LH' ? targetLH : targetRH) ?? wk.target;
-      const quickPass = btn.dataset.action==='pass' && (override[side] ?? targetWeight)!==null;
-      let weight = override[side] ?? targetWeight;
+      if(isMaxEffort && !canLogMaxEffortSet(entries,i)) return;
+      const parsedSessionTarget = parseFloat(btn.dataset.sessionTarget);
+      const sessionTargetWeight = Number.isFinite(parsedSessionTarget) ? parsedSessionTarget : null;
+      const quickPass = btn.dataset.action==='pass' && sessionTargetWeight!==null;
+      let weight = sessionTargetWeight;
       let reps = targetReps;
       if(!quickPass && !Number.isFinite(override[side]) && (!isHold || targetWeight===null)){
         const actualWeight = prompt(localized(side+' — weight used for set '+(i+1)+' ('+data.unit+'):', zhLabel(side==='LH'?'LEFT HAND':'RIGHT HAND')+'第 '+(i+1)+' 組使用的重量（'+unitLabel(data.unit)+'）：'), displayedWeight(targetWeight,'lb') ?? '');
@@ -3470,7 +3475,6 @@ function renderWeekLog(){
         reps = actualReps.trim()==='' ? NaN : Number(actualReps);
         if(!Number.isInteger(reps) || reps<0){ showToast(zhLabel("Enter a valid number")); return; }
       }
-      const sessionTargetWeight = override[side] ?? targetWeight;
       const failed = (isHold && btn.dataset.action==='fail') ||
         (sessionTargetWeight!==null && weight<sessionTargetWeight) || reps<targetReps;
       const entry = {date:todayStr(), plannedWeek:currentProgramWeek+1, weight, reps, failed, side, targetWeight, targetReps, sessionTargetWeight};
@@ -3483,7 +3487,7 @@ function renderWeekLog(){
         if(timerEndAt > Date.now()) tick();
         else autoStartRest(true);
       }
-      if(!referenceLH && !referenceRH) offerArmLoadReduction(ex, wk, [...todaysAll, entry]);
+      if(!isMaxEffort && !referenceLH && !referenceRH) offerArmLoadReduction(ex, wk, [...todaysAll, entry]);
       renderWeekLog();
     };
   });
