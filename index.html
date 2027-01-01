@@ -325,6 +325,34 @@
   .rest-btn{width:100%; background:var(--blue); border:1px solid var(--blue); color:#fff; padding:13px; border-radius:12px; font-size:14px; font-weight:700; margin-top:12px; box-shadow:var(--shadow-sm);}
 
   .today-sets{margin-top:8px;}
+  .regular-training-card{display:grid; grid-template-columns:minmax(0,1.45fr) minmax(0,1fr); gap:12px; padding:14px; margin-bottom:12px;}
+  .regular-training-card .stepper{margin:0;}
+  .regular-training-card .stepper + .stepper{margin-top:9px;}
+  .regular-weight-head{display:flex; align-items:center; gap:5px; flex-wrap:wrap; margin-bottom:4px;}
+  .regular-weight-head .label{margin:0;}
+  .regular-weight-head .plate-trigger-btn{width:32px; height:32px; margin:0;}
+  .regular-training-card .stepper-row{gap:6px;}
+  .regular-training-card .step-btn{width:38px; height:38px; flex:none; border-radius:9px; font-size:18px;}
+  .regular-training-card .step-value{min-width:0; font-size:25px;}
+  .regular-training-card .step-value input{font-size:inherit;}
+  .regular-training-actions{display:grid; align-content:center; gap:7px; border-left:1px solid var(--line); padding-left:10px;}
+  .regular-training-actions button{min-height:40px; padding:6px 4px; border-radius:9px; font-size:13px;}
+  .regular-training-actions .finish-training{color:var(--green);}
+  .regular-training-actions .finish-training[aria-pressed="true"]{color:var(--text-dim);}
+  #screen-detail:has(.regular-training-card) .mode-switch{margin-bottom:12px;}
+  #screen-detail:has(.regular-training-card) .mode-switch button{padding-block:8px;}
+  #screen-detail:has(.regular-training-card) .tabs{margin-bottom:14px;}
+  #screen-detail:has(.regular-training-card) .tab{padding-block:9px;}
+  #screen-detail:has(.regular-training-card) .today-sets h3{margin-bottom:6px;}
+  #screen-detail:has(.regular-training-card) .today-sets .set-line{padding:7px 0;}
+  #screen-detail:has(.regular-training-card) .today-sets .vals{font-size:13px;}
+  body:has(#screen-detail.active #panel-track.active .regular-training-card) #timer-shortcut{display:none;}
+  body:has(#screen-detail.active .regular-training-card) .timer-pill{font-size:21px; padding-block:12px calc(12px + env(safe-area-inset-bottom));}
+  @media(max-width:360px){
+    .regular-training-card{padding:10px; gap:8px;}
+    .regular-training-card .step-btn{width:34px; height:38px;}
+    .regular-training-actions{padding-left:7px;}
+  }
   .today-sets h3{font-size:13px; margin:0 0 12px; font-weight:700; font-family:'Inter',sans-serif; color:var(--text-dim); text-transform:uppercase; letter-spacing:0.6px;}
   .set-line{display:flex; align-items:center; gap:13px; padding:11px 0; border-bottom:1px solid var(--line);}
   .set-line:last-child{border-bottom:none;}
@@ -1973,10 +2001,14 @@ function renderTrackRegular(ex){
   const isFinished = (data.finishedSessions[ex.name]||[]).includes(todayStr());
   trackContent.innerHTML = `
     ${planHtml}
-    <div class="stepper-card">
+    <div class="stepper-card regular-training-card">
+      <div>
       <div class="stepper">
-        <span class="label" id="weight-unit-label">${t('weight_label')} (${unitLabel(data.unit).toUpperCase()})</span>
-        ${isArmwrestlingExercise(ex.name) ? '' : `<button class="plate-trigger-btn" data-live-source="w-value" data-plate-unit="${data.unit}" title="${zhLabel("Plate calculator")}">🏋️</button>`}
+        <div class="regular-weight-head">
+          <span class="label" id="weight-unit-label">${t('weight_label')} (${unitLabel(data.unit).toUpperCase()})</span>
+          ${isArmwrestlingExercise(ex.name) ? '' : `<button type="button" class="plate-trigger-btn" data-live-source="w-value" data-plate-unit="${data.unit}" title="${zhLabel("Plate calculator")}" aria-label="${zhLabel("Plate calculator")}">🏋️</button>`}
+          <button type="button" class="plate-trigger-btn" id="regular-rest-timer" title="${localized('Rest timer','休息計時')}" aria-label="${localized('Rest timer','休息計時')}">⏱︎</button>
+        </div>
         <div class="stepper-row">
           <button class="step-btn" id="w-minus">−</button>
           <div class="step-value editable" id="w-value">0</div>
@@ -1991,13 +2023,14 @@ function renderTrackRegular(ex){
           <button class="step-btn" id="r-plus">+</button>
         </div>
       </div>
-      <div class="action-row">
-        <button class="save-btn" id="save-set">${t('save')}</button>
-        <button class="clear-btn" id="clear-set">${t('clear')}</button>
+      </div>
+      <div class="regular-training-actions">
+        <button class="save-btn" id="save-set" type="button">${t('save')}</button>
+        <button class="clear-btn" id="clear-set" type="button">${t('clear')}</button>
+        <button class="clear-btn finish-training" id="finish-exercise" type="button" aria-pressed="${isFinished}">${isFinished ? localized('Undo finish','取消完成') : localized('Finish exercise','完成動作')}</button>
       </div>
     </div>
     ${isFinished ? `<div class="complete-banner">${t('finished_banner')}</div>` : ''}
-    <button class="save-btn" id="finish-exercise" style="width:100%; margin-bottom:16px; ${isFinished ? 'background:var(--surface-2); color:var(--text-dim);' : ''}">${isFinished ? t('undo_finish') : t('finish_exercise')}</button>
   `;
   const lastSet = (data.logs[ex.name]||[]).filter(s=>s.date===todayStr()).slice(-1)[0];
   stepWeight = lastSet ? lastSet.weight : (planSuggestedWeight!==null ? planSuggestedWeight : 0);
@@ -2011,7 +2044,7 @@ function renderTrackRegular(ex){
   document.getElementById('w-value').onclick=()=>{
     const wEl = document.getElementById('w-value');
     const current = stepWeight;
-    wEl.innerHTML = `<input type="number" id="w-edit-input" step="any" style="width:100%; background:transparent; border:none; color:var(--text); font-family:'Barlow Condensed',sans-serif; font-weight:800; font-size:32px; text-align:center; outline:none;">`;
+    wEl.innerHTML = `<input type="number" id="w-edit-input" step="any" style="width:100%; background:transparent; border:none; color:var(--text); font-family:'Barlow Condensed',sans-serif; font-weight:800; font-size:inherit; text-align:center; outline:none;">`;
     const inp = document.getElementById('w-edit-input');
     inp.value = current;
     inp.focus(); inp.select();
@@ -2026,7 +2059,7 @@ function renderTrackRegular(ex){
   document.getElementById('r-value').onclick=()=>{
     const rEl = document.getElementById('r-value');
     const current = stepReps;
-    rEl.innerHTML = `<input type="number" id="r-edit-input" step="1" style="width:100%; background:transparent; border:none; color:var(--text); font-family:'Barlow Condensed',sans-serif; font-weight:800; font-size:32px; text-align:center; outline:none;">`;
+    rEl.innerHTML = `<input type="number" id="r-edit-input" step="1" style="width:100%; background:transparent; border:none; color:var(--text); font-family:'Barlow Condensed',sans-serif; font-weight:800; font-size:inherit; text-align:center; outline:none;">`;
     const inp = document.getElementById('r-edit-input');
     inp.value = current;
     inp.focus(); inp.select();
@@ -2038,6 +2071,7 @@ function renderTrackRegular(ex){
     inp.addEventListener('blur', commit);
     inp.addEventListener('keydown', (ev)=>{ if(ev.key==='Enter') inp.blur(); });
   };
+  document.getElementById('regular-rest-timer').onclick = openTimer;
   document.getElementById('clear-set').onclick=()=>{ stepWeight=0; stepReps=0; updateSteppers(); };
   document.getElementById('finish-exercise').onclick=()=>{
     if(!data.finishedSessions[ex.name]) data.finishedSessions[ex.name]=[];
@@ -2625,7 +2659,7 @@ function attachExPickerTapEdit(elId, getValue, setValue, isInt){
   const el = document.getElementById(elId);
   el.onclick = ()=>{
     const current = getValue();
-    el.innerHTML = `<input type="number" ${isInt?'':'step="any"'} style="width:100%; background:transparent; border:none; color:var(--text); font-family:'Barlow Condensed',sans-serif; font-weight:800; font-size:32px; text-align:center; outline:none;">`;
+    el.innerHTML = `<input type="number" ${isInt?'':'step="any"'} style="width:100%; background:transparent; border:none; color:var(--text); font-family:'Barlow Condensed',sans-serif; font-weight:800; font-size:inherit; text-align:center; outline:none;">`;
     const inp = el.querySelector('input');
     inp.value = current;
     inp.focus(); inp.select();
