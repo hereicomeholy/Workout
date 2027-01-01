@@ -330,8 +330,10 @@
   .regular-training-card .stepper + .stepper{margin-top:9px;}
   .regular-weight-head{display:flex; align-items:center; gap:5px; flex-wrap:wrap; margin-bottom:4px;}
   .regular-weight-head .label{margin:0;}
-  .regular-weight-tools{display:inline-flex; gap:5px; flex:none;}
-  .regular-weight-tools button{background:var(--surface-2); border:1px solid var(--line); color:var(--text-dim); font-size:13px; width:32px; height:32px; border-radius:8px; display:inline-flex; align-items:center; justify-content:center; margin:0; padding:0;}
+  .regular-weight-tools{display:inline-flex; gap:2px; flex:none; margin-inline-start:auto;}
+  .regular-weight-tools button{background:none; border:0; color:var(--text-dim); width:38px; height:32px; display:inline-flex; align-items:center; justify-content:center; margin:0; padding:0;}
+  .regular-weight-tools button:hover,.regular-weight-tools button:active{background:none; color:var(--text);}
+  .regular-weight-tools svg{width:19px; height:19px;}
   .regular-training-card .stepper-row{gap:6px;}
   .regular-training-card .step-btn{width:38px; height:38px; flex:none; border-radius:9px; font-size:18px;}
   .regular-training-card .step-value{min-width:0; font-size:25px;}
@@ -352,6 +354,7 @@
   @media(max-width:360px){
     .regular-training-card{padding:10px; gap:8px;}
     .regular-training-card .step-btn{width:34px; height:38px;}
+    .regular-weight-tools button{width:34px;}
     .regular-training-actions{padding-left:7px;}
   }
   .today-sets h3{font-size:13px; margin:0 0 12px; font-weight:700; font-family:'Inter',sans-serif; color:var(--text-dim); text-transform:uppercase; letter-spacing:0.6px;}
@@ -2008,8 +2011,8 @@ function renderTrackRegular(ex){
         <div class="regular-weight-head">
           <span class="label" id="weight-unit-label">${t('weight_label')} (${unitLabel(data.unit).toUpperCase()})</span>
           <div class="regular-weight-tools">
-          ${isArmwrestlingExercise(ex.name) ? '' : `<button type="button" class="plate-trigger-btn" data-live-source="w-value" data-plate-unit="${data.unit}" title="${zhLabel("Plate calculator")}" aria-label="${zhLabel("Plate calculator")}">🏋️</button>`}
-          <button type="button" id="regular-rest-timer" title="${localized('Rest timer','休息計時')}" aria-label="${localized('Rest timer','休息計時')}">⏱︎</button>
+          ${isArmwrestlingExercise(ex.name) ? '' : `<button type="button" class="plate-trigger-btn" data-live-source="w-value" data-plate-unit="${data.unit}" title="${zhLabel("Plate calculator")}" aria-label="${zhLabel("Plate calculator")}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="9" cy="12" rx="5" ry="8"/><ellipse cx="9" cy="12" rx="1.5" ry="2.5"/><path d="M13 4c3 0 5 3.5 5 8s-2 8-5 8m4-15c2.4.8 4 3.4 4 7s-1.6 6.2-4 7"/></svg></button>`}
+          <button type="button" id="regular-rest-timer" title="${localized('Rest timer','休息計時')}" aria-label="${localized('Rest timer','休息計時')}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="7.5"/><path d="M9.5 2h5M12 2v3.5m5.3 2.2 1.5-1.5M12 9v4l2.5 1.5"/></svg></button>
           </div>
         </div>
         <div class="stepper-row">
