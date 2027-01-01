@@ -121,6 +121,23 @@
   .data-actions{display:flex; gap:8px; margin-top:20px;}
   .data-actions button{flex:1; background:var(--surface); border:1px solid var(--line); color:var(--text-dim); padding:8px; border-radius:9px; font-size:11.5px; font-weight:600;}
 
+  .picker-layout-toggle{display:inline-flex; gap:3px; margin-top:10px; padding:3px; border:1px solid var(--line); border-radius:20px; background:var(--surface);}
+  .picker-layout-toggle button{border:0; border-radius:16px; background:none; color:var(--text-dim); padding:6px 12px; min-height:34px; font-size:12px; font-weight:700;}
+  .picker-layout-toggle button[aria-pressed="true"]{background:var(--surface-3); color:var(--text);}
+
+  #category-list.two-columns{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; align-items:start;}
+  #category-list.two-columns .category-head{min-height:54px; padding:8px 10px; flex-wrap:wrap;}
+  #category-list.two-columns .category-head .left{width:100%; display:grid; grid-template-columns:auto minmax(0,1fr); gap:3px 7px; overflow-wrap:anywhere;}
+  #category-list.two-columns .category-head .next-dot{width:7px; height:7px; margin:0; justify-self:center;}
+  #category-list.two-columns .category-head .next-badge{margin:0;}
+  #category-list.two-columns.editing .category-head{row-gap:6px;}
+  #category-list.two-columns .cat-rename{margin-right:5px;}
+  #category-list.two-columns .exercise-item{padding:10px; gap:4px; overflow-wrap:anywhere;}
+  #category-list.two-columns.editing .exercise-item > span:last-child{flex-shrink:0;}
+  #category-list.two-columns .add-exercise-row{padding:8px; gap:4px;}
+  #category-list.two-columns .add-exercise-row input{min-width:0; padding:7px 6px;}
+  #category-list.two-columns .add-exercise-row button{padding:7px;}
+
   .category{margin-bottom:11px; border:1px solid var(--line); border-radius:14px; overflow:hidden; background:var(--surface); box-shadow:var(--shadow-sm); transition:border-color .15s;}
   .category.open{border-color:#454b55;}
   .category-head{display:flex; justify-content:space-between; align-items:center; padding:15px 17px; font-weight:600; font-size:15px;}
@@ -413,6 +430,10 @@
     <button id="export-btn" data-i18n="export">⬇ Export</button>
     <button id="import-btn" data-i18n="import">⬆ Import</button>
     <input type="file" id="import-input" accept="application/json" style="display:none;">
+  </div>
+  <div class="picker-layout-toggle" id="picker-layout-toggle" role="group" aria-label="Exercise layout">
+    <button type="button" data-picker-layout="list" data-i18n="picker_list" aria-pressed="true">List</button>
+    <button type="button" data-picker-layout="columns" data-i18n="picker_columns" aria-pressed="false">Two columns</button>
   </div>
   <div class="bottom-settings-row">
     <div class="lang-toggle" id="lang-toggle">
@@ -740,6 +761,7 @@ const I18N = {
   en: {
     edit:'Edit', add:'Add', export:'⬇ Export', import:'⬆ Import',
     new_category_ph:'New category name',
+    picker_layout:'Exercise layout', picker_list:'List', picker_columns:'Two columns',
     tab_overview:'Overview', tab_records:'Records', tab_goals:'Goals', tab_bodyweight:'Body Weight',
     total_workouts:'Total workouts', day_streak:'Day streak',
     view_monthly_report:'📋 View monthly report',
@@ -784,6 +806,7 @@ const I18N = {
   zh: {
     edit:'編輯', add:'新增', export:'⬇ 匯出', import:'⬆ 匯入',
     new_category_ph:'新類別名稱',
+    picker_layout:'動作排列方式', picker_list:'單欄', picker_columns:'雙欄',
     tab_overview:'總覽', tab_records:'最高紀錄', tab_goals:'目標', tab_bodyweight:'體重',
     total_workouts:'總訓練次數', day_streak:'連續天數',
     view_monthly_report:'📋 查看月報告',
@@ -1408,6 +1431,33 @@ function setModeUI(mode){
 
 /* ---------- Picker rendering ---------- */
 const categoryList = document.getElementById('category-list');
+const pickerLayoutToggle = document.getElementById('picker-layout-toggle');
+let pickerCategories = [];
+
+function applyPickerLayout(){
+  const twoColumns = data.pickerLayout === 'columns';
+  categoryList.classList.toggle('two-columns', twoColumns);
+  pickerLayoutToggle.setAttribute('aria-label', t('picker_layout'));
+  pickerLayoutToggle.querySelectorAll('[data-picker-layout]').forEach(button=>{
+    const selected = button.dataset.pickerLayout === (twoColumns ? 'columns' : 'list');
+    button.setAttribute('aria-pressed', String(selected));
+  });
+  if(twoColumns){
+    const columns = [document.createElement('div'), document.createElement('div')];
+    pickerCategories.forEach((category, index)=>columns[index % 2].append(category));
+    categoryList.replaceChildren(...columns);
+  }else{
+    categoryList.replaceChildren(...pickerCategories);
+  }
+}
+
+pickerLayoutToggle.addEventListener('click', event=>{
+  const button = event.target.closest('[data-picker-layout]');
+  if(!button || button.getAttribute('aria-pressed') === 'true') return;
+  data.pickerLayout = button.dataset.pickerLayout;
+  save();
+  applyPickerLayout();
+});
 function renameCategory(oldName){
   if(oldName==='Armwrestling'){ showToast(zhLabel("Armwrestling can't be renamed")); return; }
   const val = prompt(t('rename_category_prompt'), oldName);
@@ -1439,9 +1489,8 @@ function renameExercise(oldName, cat){
   renderPicker();
 }
 function renderPicker(){
-  categoryList.innerHTML='';
   categoryList.classList.toggle('editing', editing);
-  Object.entries(data.categories).forEach(([cat, exercises])=>{
+  pickerCategories = Object.entries(data.categories).map(([cat, exercises])=>{
     const catEl = document.createElement('div');
     catEl.className='category';
     catEl.dataset.cat = cat;
@@ -1465,8 +1514,9 @@ function renderPicker(){
         </div>
       </div>
     `;
-    categoryList.appendChild(catEl);
+    return catEl;
   });
+  applyPickerLayout();
 }
 
 /* Single delegated click handler covers every category, exercise, add and delete action,
