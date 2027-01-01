@@ -95,13 +95,17 @@
 
   .topbar{display:flex; align-items:center; justify-content:space-between; padding:20px 20px 14px; position:sticky; top:0; background:linear-gradient(var(--bg) 75%, transparent); z-index:5; backdrop-filter:blur(6px);}
   .brand{display:flex; align-items:center; gap:11px;}
+  .brand h1{overflow-wrap:anywhere;}
   .brand h1{font-size:25px; margin:0; letter-spacing:0.3px;}
-  .back-btn{background:var(--surface); border:1px solid var(--line); color:var(--text); font-size:18px; width:36px; height:36px; border-radius:10px; display:flex; align-items:center; justify-content:center; padding:0;}
+  .back-btn{background:var(--surface); border:1px solid var(--line); color:var(--text); font-size:18px; width:36px; height:36px; border-radius:10px; display:flex; align-items:center; justify-content:center; padding:0; flex-shrink:0;}
   .topbar-right{display:flex; flex-shrink:0; align-items:center; gap:9px;}
   .timer-shortcut{width:38px; height:38px; padding:0; font-size:20px; line-height:1;}
   .timer-shortcut[hidden]{display:none;}
   .edit-toggle{background:var(--surface); border:1px solid var(--line); color:var(--text-dim); font-size:13px; font-weight:600; padding:9px 15px; border-radius:20px; box-shadow:var(--shadow-sm);}
   .edit-toggle.active{background:var(--red); border-color:var(--red); color:#fff;}
+  #plate-shortcuts-toggle{width:38px; height:38px; padding:0; display:inline-grid; place-items:center;}
+  #plate-shortcuts-toggle[aria-pressed="true"]{color:var(--text); background:var(--surface-3); border-color:var(--text-dim);}
+  #plate-shortcuts-toggle[hidden], body:not(:has(#screen-detail.active #panel-track.active)) #plate-shortcuts-toggle{display:none;}
   .unit-toggle{display:flex; background:var(--surface); border-radius:20px; padding:3px; border:1px solid var(--line); box-shadow:var(--shadow-sm);}
   .unit-toggle button{background:none; border:none; color:var(--text-dim); font-size:13px; font-weight:700; padding:7px 15px; border-radius:16px;}
   .unit-toggle button.active{background:var(--surface-3); color:var(--text);}
@@ -241,8 +245,11 @@
   .plate-stack{display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px;}
   .plate-chip{background:var(--surface-3); border:1px solid var(--line); color:var(--text); font-family:'Barlow Condensed',sans-serif; font-weight:700; font-size:15px; padding:8px 12px; border-radius:8px;}
 
-  .plate-trigger-btn{background:var(--surface-2); border:1px solid var(--line); color:var(--text-dim); font-size:13px; width:28px; height:28px; border-radius:8px; display:inline-flex; align-items:center; justify-content:center; margin-left:8px; vertical-align:middle; padding:0;}
-  .plate-trigger-btn:active{background:var(--surface-3);}
+  .plate-icon{width:19px; height:19px;}
+  .plate-trigger-btn{background:none; border:0; color:var(--text-dim); width:28px; height:28px; display:inline-flex; align-items:center; justify-content:center; margin-left:4px; vertical-align:middle; padding:0;}
+  .plate-trigger-btn:hover,.plate-trigger-btn:active{color:var(--text);}
+  body:not(.show-plate-shortcuts) .plate-trigger-btn{display:none;}
+  .plate-pop-title{display:inline-flex; align-items:center; gap:6px;}
 
   .plate-popover-overlay{display:none; position:fixed; inset:0; background:rgba(0,0,0,0.45); z-index:70; align-items:center; justify-content:center; padding:20px; opacity:0; transition:opacity .18s ease;}
   .plate-popover-overlay.active{opacity:1;}
@@ -403,6 +410,15 @@
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="plates-icon" viewBox="0 0 24 24">
+    <g fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+      <ellipse cx="9" cy="12" rx="5" ry="8"/>
+      <ellipse cx="9" cy="12" rx="1.5" ry="2.5"/>
+      <path d="M13 4c3 0 5 3.5 5 8s-2 8-5 8m4-15c2.4.8 4 3.4 4 7s-1.6 6.2-4 7"/>
+    </g>
+  </symbol>
+</svg>
 
 <div class="app-content">
 <div class="topbar">
@@ -416,6 +432,7 @@
     <button class="edit-toggle" id="edit-toggle-btn" data-i18n="edit">Edit</button>
     <button class="edit-toggle" id="unit-button" type="button">KG</button>
     <button class="edit-toggle timer-shortcut" id="timer-shortcut" type="button" aria-label="Rest timer" title="Rest timer" hidden>⏱︎</button>
+    <button class="edit-toggle" id="plate-shortcuts-toggle" type="button" aria-label="Show plate calculator shortcuts" title="Show plate calculator shortcuts" aria-pressed="false" hidden><svg class="plate-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#plates-icon"/></svg></button>
   </div>
 </div>
 
@@ -622,7 +639,7 @@
 <div class="plate-popover-overlay" id="plate-popover-overlay">
   <div class="plate-popover-card" id="plate-popover-card">
     <div class="plate-pop-header">
-      <span data-i18n="plate_calc_title">🏋️ Plate calculator</span>
+      <span class="plate-pop-title"><svg class="plate-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#plates-icon"/></svg><span data-i18n="plate_calc_title">Plate calculator</span></span>
       <button id="plate-pop-close">✕</button>
     </div>
     <div class="protein-input-row">
@@ -773,7 +790,7 @@ const I18N = {
     tab_track:'Track', tab_history:'History', tab_graph:'Graph',
     today:'Today', graph_caption:'Estimated 1-rep max over time',
     rest_duration:'Rest duration', resting:'resting', close:'Close', cancel_timer:'Cancel timer',
-    plate_calc_title:'🏋️ Plate calculator',
+    plate_calc_title:'Plate calculator', plate_shortcuts_label:'Show plate calculator shortcuts',
     target_weight_ph:'Target weight', bar_weight_ph:'Bar weight',
     reorder:'Reorder', done:'Done', reorder_hint:'Use the arrows to move items up or down.',
     weight_label:'WEIGHT', reps_label:'REPS', save:'Save', clear:'Clear',
@@ -818,7 +835,7 @@ const I18N = {
     tab_track:'記錄', tab_history:'歷史', tab_graph:'圖表',
     today:'今天', graph_caption:'預估單次最大重量隨時間變化',
     rest_duration:'休息時間', resting:'休息中', close:'關閉', cancel_timer:'取消計時',
-    plate_calc_title:'🏋️ 槓片計算機',
+    plate_calc_title:'槓片計算機', plate_shortcuts_label:'顯示槓片計算機捷徑',
     target_weight_ph:'目標重量', bar_weight_ph:'槓鈴重量',
     reorder:'重新排序', done:'完成', reorder_hint:'使用箭頭上下移動項目。',
     weight_label:'重量', reps_label:'次數', save:'儲存', clear:'清除',
@@ -1014,6 +1031,8 @@ function applyStaticI18n(){
   const timerShortcut = document.getElementById('timer-shortcut');
   timerShortcut.title = localized('Rest timer','休息計時');
   timerShortcut.setAttribute('aria-label',timerShortcut.title);
+  plateShortcutsToggle.title = t('plate_shortcuts_label');
+  plateShortcutsToggle.setAttribute('aria-label', plateShortcutsToggle.title);
   document.documentElement.lang = localeCode();
   document.querySelectorAll('[data-zh-text]').forEach(el=>{ el.textContent = zhLabel(el.dataset.zhText); });
   document.querySelectorAll('[data-zh-title]').forEach(el=>{
@@ -1344,6 +1363,8 @@ function applyScreen(name){
   ALL_SCREENS.forEach(s=>s.classList.remove('active'));
   const isRoot = navStack.length<=1;
   document.getElementById('timer-shortcut').hidden = name!=='detail' && name!=='week-log';
+  plateShortcutsToggle.hidden = name!=='detail' || isArmwrestlingExercise(currentExercise);
+  syncPlateShortcuts();
   backBtn.style.display = isRoot ? 'none' : 'inline-block';
   editToggleBtn.style.display = isRoot ? 'inline-block' : 'none';
   calendarToggleBtn.style.display = isRoot ? 'inline-block' : 'none';
@@ -1896,7 +1917,7 @@ function renderTrack531(ex, container, onChange){
     setsHtml += `
       <div class="set-row">
         <div class="set-info">
-          <div class="num">${isDone ? `<button type="button" class="set-edit-value" data-edit-531="${i}">${displayedWeight(entry.weight,u)} ${unitLabel(data.unit)} × ${entry.reps}</button>` : `${displayedWeight(weight,u)} ${unitLabel(data.unit)}`} ${isArmwrestlingExercise(ex.name) ? '' : `<button class="plate-trigger-btn" data-weight="${entry?.weight ?? weight}" data-plate-unit="${u}" title="${zhLabel("Plate calculator")}">🏋️</button>`}</div>
+          <div class="num">${isDone ? `<button type="button" class="set-edit-value" data-edit-531="${i}">${displayedWeight(entry.weight,u)} ${unitLabel(data.unit)} × ${entry.reps}</button>` : `${displayedWeight(weight,u)} ${unitLabel(data.unit)}`} ${plateShortcut(ex, u, `data-weight="${entry?.weight ?? weight}"`)}</div>
           <div class="reps">${Math.round(p*100)}% × ${wk.reps[i]}${isFailed ? ` <span class="failed-tag">${t('missed')} · ${entry.reps} ${t('reps_word')}</span>` : ''}${beatIt ? ` <span style="color:var(--green); font-weight:700;">(+) ${entry.reps} ${t('reps_word')} — TM up next session</span>` : ''}</div>
         </div>
         <div class="set-actions">
@@ -1917,7 +1938,7 @@ function renderTrack531(ex, container, onChange){
     bbbSetsHtml += `
       <div class="set-row">
         <div class="set-info">
-          <div class="num">${isDone ? `<button type="button" class="set-edit-value" data-edit-bbb="${i}">${displayedWeight(entry.weight,u)} ${unitLabel(data.unit)} × ${entry.reps}</button>` : `${displayedWeight(bbbWeight,u)} ${unitLabel(data.unit)}`} ${isArmwrestlingExercise(ex.name) ? '' : `<button class="plate-trigger-btn" data-weight="${entry?.weight ?? bbbWeight}" data-plate-unit="${u}" title="${zhLabel("Plate calculator")}">🏋️</button>`}</div>
+          <div class="num">${isDone ? `<button type="button" class="set-edit-value" data-edit-bbb="${i}">${displayedWeight(entry.weight,u)} ${unitLabel(data.unit)} × ${entry.reps}</button>` : `${displayedWeight(bbbWeight,u)} ${unitLabel(data.unit)}`} ${plateShortcut(ex, u, `data-weight="${entry?.weight ?? bbbWeight}"`)}</div>
           <div class="reps">50% × 10${isFailed ? ` <span class="failed-tag">${t('missed')} · ${entry.reps} ${t('reps_word')}</span>` : ''}</div>
         </div>
         <div class="set-actions">
@@ -2061,7 +2082,7 @@ function renderTrackRegular(ex){
         <div class="regular-weight-head">
           <span class="label" id="weight-unit-label">${t('weight_label')} (${unitLabel(data.unit).toUpperCase()})</span>
           <div class="regular-weight-tools">
-          ${isArmwrestlingExercise(ex.name) ? '' : `<button type="button" class="plate-trigger-btn" data-live-source="w-value" data-plate-unit="${data.unit}" title="${zhLabel("Plate calculator")}" aria-label="${zhLabel("Plate calculator")}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="9" cy="12" rx="5" ry="8"/><ellipse cx="9" cy="12" rx="1.5" ry="2.5"/><path d="M13 4c3 0 5 3.5 5 8s-2 8-5 8m4-15c2.4.8 4 3.4 4 7s-1.6 6.2-4 7"/></svg></button>`}
+          ${plateShortcut(ex, data.unit, 'data-live-source="w-value"')}
           <button type="button" id="regular-rest-timer" title="${localized('Rest timer','休息計時')}" aria-label="${localized('Rest timer','休息計時')}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="7.5"/><path d="M9.5 2h5M12 2v3.5m5.3 2.2 1.5-1.5M12 9v4l2.5 1.5"/></svg></button>
           </div>
         </div>
@@ -3938,6 +3959,24 @@ document.getElementById('screen-protein').addEventListener('focusin', (e)=>{
 });
 
 /* ---------- Plate calculator (popover) ---------- */
+const plateShortcutsToggle = document.getElementById('plate-shortcuts-toggle');
+function syncPlateShortcuts(){
+  const enabled = data.showPlateShortcuts === true;
+  plateShortcutsToggle.setAttribute('aria-pressed', String(enabled));
+  document.body.classList.toggle('show-plate-shortcuts', enabled);
+}
+plateShortcutsToggle.onclick = ()=>{
+  data.showPlateShortcuts = data.showPlateShortcuts !== true;
+  save();
+  syncPlateShortcuts();
+};
+
+function plateShortcut(ex, unit, source){
+  if(isArmwrestlingExercise(ex.name)) return '';
+  const label = t('plate_calc_title');
+  return `<button type="button" class="plate-trigger-btn" ${source} data-plate-unit="${unit}" title="${label}" aria-label="${label}"><svg class="plate-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#plates-icon"/></svg></button>`;
+}
+
 const PLATE_SETS = { kg:[20,15,10,5,2.5,1.25], lb:[45,35,25,10,5,2.5] };
 const DEFAULT_BAR = { kg:20, lb:45 };
 
