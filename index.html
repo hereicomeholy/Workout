@@ -109,12 +109,8 @@
   .unit-toggle{display:flex; background:var(--surface); border-radius:20px; padding:3px; border:1px solid var(--line); box-shadow:var(--shadow-sm);}
   .unit-toggle button{background:none; border:none; color:var(--text-dim); font-size:13px; font-weight:700; padding:7px 15px; border-radius:16px;}
   .unit-toggle button.active{background:var(--surface-3); color:var(--text);}
-  .lang-toggle{display:flex; background:var(--surface); border-radius:20px; padding:3px; border:1px solid var(--line); box-shadow:var(--shadow-sm); flex-shrink:0;}
-  .lang-toggle button{background:none; border:none; color:var(--text-dim); font-size:12px; font-weight:700; padding:6px 11px; border-radius:16px;}
-  .lang-toggle button.active{background:var(--surface-3); color:var(--text);}
-  .bottom-settings-row{display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:12px; margin:18px 0 8px;}
-  .theme-toggle{display:flex; background:var(--surface); border-radius:20px; padding:3px; border:1px solid var(--line); box-shadow:var(--shadow-sm);}
-  .theme-toggle button{background:none; border:none; font-size:15px; padding:6px 10px; border-radius:16px; line-height:1;}
+  .theme-toggle{display:flex; gap:1px; background:var(--surface); border-radius:20px; padding:3px; border:1px solid var(--line); box-shadow:var(--shadow-sm);}
+  .theme-toggle button{display:grid; place-items:center; width:31px; height:34px; background:none; border:none; font-size:15px; padding:0; border-radius:16px; line-height:1;}
   .theme-toggle button.active{background:var(--surface-3);}
 
   .screen{display:none; padding:2px 20px 0; animation:fadein .22s ease;}
@@ -122,12 +118,33 @@
   @keyframes fadein{ from{opacity:0; transform:translateY(4px);} to{opacity:1; transform:translateY(0);} }
 
   /* PICKER */
-  .data-actions{display:flex; gap:8px; margin-top:20px;}
-  .data-actions button{flex:1; background:var(--surface); border:1px solid var(--line); color:var(--text-dim); padding:8px; border-radius:9px; font-size:11.5px; font-weight:600;}
+  .app-content:has(#screen-picker.active){display:flex; flex-direction:column; padding-bottom:0;}
+  .app-content:has(#screen-picker.active) .topbar{flex:none;}
+  #screen-picker.active{display:flex; flex:1 0 auto; flex-direction:column; padding-bottom:max(16px, env(safe-area-inset-bottom));}
+  .home-controls{margin-top:auto; padding-top:14px; display:grid; gap:10px;}
+  .home-controls .add-category-row{margin:0;}
+  .home-controls .add-category-row input{min-width:0;}
+  .home-settings{display:flex; align-items:center; justify-content:space-between; gap:5px;}
+  .home-settings > *{flex:none;}
+  .home-settings .theme-toggle{flex:0 1 auto; min-width:0;}
+  .home-settings .theme-toggle button{min-width:0;}
+  .home-settings .home-icon-button{display:grid; place-items:center; width:42px; height:42px; padding:0;}
 
-  .picker-layout-toggle{display:inline-flex; gap:3px; margin-top:10px; padding:3px; border:1px solid var(--line); border-radius:20px; background:var(--surface);}
-  .picker-layout-toggle button{border:0; border-radius:16px; background:none; color:var(--text-dim); padding:6px 12px; min-height:34px; font-size:12px; font-weight:700;}
+  .picker-layout-toggle{display:inline-flex; gap:3px; padding:3px; border:1px solid var(--line); border-radius:20px; background:var(--surface);}
+  .picker-layout-toggle button{display:grid; place-items:center; width:33px; height:34px; border:0; border-radius:16px; background:none; color:var(--text-dim); padding:0;}
   .picker-layout-toggle button[aria-pressed="true"]{background:var(--surface-3); color:var(--text);}
+  .home-settings svg{display:block; width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round;}
+  .backup-controls{position:relative;}
+  #backup-toggle[aria-expanded="true"]{background:var(--surface-3); color:var(--text);}
+  .backup-options{position:absolute; right:0; bottom:calc(100% + 7px); z-index:2; width:132px; padding:3px 0; background:var(--surface-2); border:1px solid var(--line); border-radius:13px; box-shadow:var(--shadow);}
+  .backup-options button{display:flex; align-items:center; gap:10px; width:100%; min-height:40px; padding:8px 12px; border:0; background:none; color:var(--text); font-size:13px; text-align:left;}
+  .backup-options button + button{border-top:1px solid var(--line);}
+  .backup-options svg{width:17px; height:17px; color:var(--text-dim);}
+  @media(max-width:384px){
+    .theme-toggle button{width:25px; font-size:14px;}
+    .picker-layout-toggle button{width:26px;}
+    .home-settings .home-icon-button{width:34px;}
+  }
 
   #category-list.two-columns{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; align-items:start;}
   #category-list.two-columns .category-head{min-height:54px; padding:8px 10px; flex-wrap:wrap;}
@@ -439,30 +456,38 @@
 <!-- PICKER SCREEN -->
 <div class="screen active" id="screen-picker">
   <div id="category-list"></div>
-  <div class="add-category-row" id="add-category-row">
-    <input type="text" id="new-category-input" placeholder="New category name" data-i18n-ph="new_category_ph">
-    <button id="add-category-btn" data-i18n="add">Add</button>
-  </div>
-  <div class="data-actions">
-    <button id="export-btn" data-i18n="export">⬇ Export</button>
-    <button id="import-btn" data-i18n="import">⬆ Import</button>
-    <input type="file" id="import-input" accept="application/json" style="display:none;">
-  </div>
-  <div class="picker-layout-toggle" id="picker-layout-toggle" role="group" aria-label="Exercise layout">
-    <button type="button" data-picker-layout="list" data-i18n="picker_list" aria-pressed="true">List</button>
-    <button type="button" data-picker-layout="columns" data-i18n="picker_columns" aria-pressed="false">Two columns</button>
-  </div>
-  <div class="bottom-settings-row">
-    <div class="lang-toggle" id="lang-toggle">
-      <button id="lang-en" class="active">EN</button>
-      <button id="lang-zh">中</button>
+  <div class="home-controls">
+    <div class="add-category-row" id="add-category-row">
+      <input type="text" id="new-category-input" placeholder="New category name" data-i18n-ph="new_category_ph">
+      <button id="add-category-btn" data-i18n="add">Add</button>
     </div>
-    <div class="theme-toggle" id="theme-toggle">
-      <button data-theme-opt="dark" class="active" title="Dark" data-zh-title="Dark">🌙</button>
-      <button data-theme-opt="light" title="Light" data-zh-title="Light">☀️</button>
-      <button data-theme-opt="midnight" title="Midnight" data-zh-title="Midnight">🌌</button>
-      <button data-theme-opt="sepia" title="Sepia" data-zh-title="Sepia">☕</button>
-      <button data-theme-opt="black" title="Black theme" data-zh-title="Black theme" aria-label="Black theme">⚫</button>
+    <div class="home-settings">
+      <button type="button" class="edit-toggle home-icon-button" id="language-toggle" aria-label="Switch to Traditional Chinese" title="Switch to Traditional Chinese">EN</button>
+      <div class="theme-toggle" id="theme-toggle">
+        <button data-theme-opt="dark" class="active" title="Dark" data-zh-title="Dark">🌙</button>
+        <button data-theme-opt="light" title="Light" data-zh-title="Light">☀️</button>
+        <button data-theme-opt="midnight" title="Midnight" data-zh-title="Midnight">🌌</button>
+        <button data-theme-opt="sepia" title="Sepia" data-zh-title="Sepia">☕</button>
+        <button data-theme-opt="black" title="Black theme" data-zh-title="Black theme" aria-label="Black theme">⚫</button>
+      </div>
+      <div class="picker-layout-toggle" id="picker-layout-toggle" role="group" aria-label="Exercise layout">
+        <button type="button" data-picker-layout="list" data-i18n-label="picker_list" aria-label="List" title="List" aria-pressed="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="4" rx="1"/><rect x="3" y="10" width="18" height="4" rx="1"/><rect x="3" y="16" width="18" height="4" rx="1"/></svg>
+        </button>
+        <button type="button" data-picker-layout="columns" data-i18n-label="picker_columns" aria-label="Two columns" title="Two columns" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+        </button>
+      </div>
+      <div class="backup-controls" id="backup-controls">
+        <button type="button" class="edit-toggle home-icon-button" id="backup-toggle" data-i18n-label="backup_actions" aria-label="Workout data" title="Workout data" aria-expanded="false" aria-controls="backup-options">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13h8m-8 4h8"/></svg>
+        </button>
+        <div class="backup-options" id="backup-options" role="group" aria-label="Workout data" data-i18n-label="backup_actions" hidden>
+          <button id="import-btn" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17V4m-5 5 5-5 5 5M4 16v4h16v-4"/></svg><span data-i18n="import">Import</span></button>
+          <button id="export-btn" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v13m-5-5 5 5 5-5M4 19v2h16v-2"/></svg><span data-i18n="export">Export</span></button>
+        </div>
+        <input type="file" id="import-input" accept="application/json" hidden>
+      </div>
     </div>
   </div>
 </div>
@@ -776,7 +801,7 @@ function save(){ localStorage.setItem(STORE_KEY, JSON.stringify(data)); }
 /* ---------- Language / i18n ---------- */
 const I18N = {
   en: {
-    edit:'Edit', add:'Add', export:'⬇ Export', import:'⬆ Import',
+    edit:'Edit', add:'Add', export:'Export', import:'Import', backup_actions:'Workout data', switch_language:'Switch to Traditional Chinese',
     new_category_ph:'New category name',
     picker_layout:'Exercise layout', picker_list:'List', picker_columns:'Two columns',
     tab_overview:'Overview', tab_records:'Records', tab_goals:'Goals', tab_bodyweight:'Body Weight',
@@ -821,7 +846,7 @@ const I18N = {
     choose_exercise:'Choose an exercise', back:'Back', exercise_added:'Exercise added', no_exercises_yet:'Add some exercises first',
   },
   zh: {
-    edit:'編輯', add:'新增', export:'⬇ 匯出', import:'⬆ 匯入',
+    edit:'編輯', add:'新增', export:'匯出', import:'匯入', backup_actions:'訓練資料', switch_language:'切換至英文',
     new_category_ph:'新類別名稱',
     picker_layout:'動作排列方式', picker_list:'單欄', picker_columns:'雙欄',
     tab_overview:'總覽', tab_records:'最高紀錄', tab_goals:'目標', tab_bodyweight:'體重',
@@ -1045,8 +1070,15 @@ function applyStaticI18n(){
   document.querySelectorAll('[data-i18n-ph]').forEach(el=>{
     el.placeholder = t(el.dataset.i18nPh);
   });
-  document.getElementById('lang-en').classList.toggle('active', data.lang==='en');
-  document.getElementById('lang-zh').classList.toggle('active', data.lang==='zh');
+  document.querySelectorAll('[data-i18n-label]').forEach(el=>{
+    const label = t(el.dataset.i18nLabel);
+    el.setAttribute('aria-label', label);
+    if(el.hasAttribute('title')) el.title = label;
+  });
+  const languageToggle = document.getElementById('language-toggle');
+  languageToggle.textContent = localized('EN', '中');
+  languageToggle.title = t('switch_language');
+  languageToggle.setAttribute('aria-label', languageToggle.title);
 }
 function setLang(lang){
   data.lang = lang; save();
@@ -1062,8 +1094,7 @@ function setLang(lang){
   if(typeof renderProteinCalendar==='function') renderProteinCalendar();
   if(typeof renderProtein==='function') renderProtein();
 }
-document.getElementById('lang-en').onclick = ()=> setLang('en');
-document.getElementById('lang-zh').onclick = ()=> setLang('zh');
+document.getElementById('language-toggle').onclick = ()=> setLang(localized('zh', 'en'));
 
 /* Seed (v3): groups exercises by training Day (Day 1-4), each with its own
    independent week rotation, matching the actual program structure. */
@@ -1231,7 +1262,27 @@ document.querySelectorAll('#theme-toggle button').forEach(btn=>{
 });
 
 /* ---------- Export / Import ---------- */
+const backupControls = document.getElementById('backup-controls');
+const backupToggle = document.getElementById('backup-toggle');
+const backupOptions = document.getElementById('backup-options');
+function setBackupOptionsOpen(open){
+  backupOptions.hidden = !open;
+  backupToggle.setAttribute('aria-expanded', String(open));
+}
+backupToggle.onclick = ()=> setBackupOptionsOpen(backupOptions.hidden);
+document.addEventListener('click', event=>{
+  if(!backupOptions.hidden && !backupControls.contains(event.target)) setBackupOptionsOpen(false);
+});
+backupControls.addEventListener('keydown', event=>{
+  if(event.key!=='Escape' || backupOptions.hidden) return;
+  event.preventDefault();
+  setBackupOptionsOpen(false);
+  backupToggle.focus();
+});
+
 document.getElementById('export-btn').onclick = ()=>{
+  setBackupOptionsOpen(false);
+  backupToggle.focus();
   const blob = new Blob([JSON.stringify(data, null, 2)], {type:'application/json'});
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -1243,7 +1294,11 @@ document.getElementById('export-btn').onclick = ()=>{
   URL.revokeObjectURL(url);
   showToast(zhLabel("Backup downloaded"));
 };
-document.getElementById('import-btn').onclick = ()=> document.getElementById('import-input').click();
+document.getElementById('import-btn').onclick = ()=>{
+  setBackupOptionsOpen(false);
+  backupToggle.focus();
+  document.getElementById('import-input').click();
+};
 document.getElementById('import-input').onchange = (e)=>{
   const file = e.target.files[0];
   if(!file) return;
@@ -1254,6 +1309,8 @@ document.getElementById('import-input').onchange = (e)=>{
       if(parsed && parsed.categories && parsed.logs){
         data = parsed;
         save();
+        applyStaticI18n();
+        applyTheme();
         setUnit(data.unit || 'kg');
         renderPicker();
         showToast(zhLabel("Backup restored"));
