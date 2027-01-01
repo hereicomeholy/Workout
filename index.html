@@ -97,7 +97,9 @@
   .brand{display:flex; align-items:center; gap:11px;}
   .brand h1{font-size:25px; margin:0; letter-spacing:0.3px;}
   .back-btn{background:var(--surface); border:1px solid var(--line); color:var(--text); font-size:18px; width:36px; height:36px; border-radius:10px; display:flex; align-items:center; justify-content:center; padding:0;}
-  .topbar-right{display:flex; align-items:center; gap:9px;}
+  .topbar-right{display:flex; flex-shrink:0; align-items:center; gap:9px;}
+  .timer-shortcut{width:38px; height:38px; padding:0; font-size:20px; line-height:1;}
+  .timer-shortcut[hidden]{display:none;}
   .edit-toggle{background:var(--surface); border:1px solid var(--line); color:var(--text-dim); font-size:13px; font-weight:600; padding:9px 15px; border-radius:20px; box-shadow:var(--shadow-sm);}
   .edit-toggle.active{background:var(--red); border-color:var(--red); color:#fff;}
   .unit-toggle{display:flex; background:var(--surface); border-radius:20px; padding:3px; border:1px solid var(--line); box-shadow:var(--shadow-sm);}
@@ -364,6 +366,7 @@
     <button class="edit-toggle" id="calendar-toggle-btn">📅</button>
     <button class="edit-toggle" id="edit-toggle-btn" data-i18n="edit">Edit</button>
     <button class="edit-toggle" id="unit-button" type="button">KG</button>
+    <button class="edit-toggle timer-shortcut" id="timer-shortcut" type="button" aria-label="Rest timer" title="Rest timer" hidden>⏱︎</button>
   </div>
 </div>
 
@@ -953,6 +956,9 @@ function t(key, vars){
   return str;
 }
 function applyStaticI18n(){
+  const timerShortcut = document.getElementById('timer-shortcut');
+  timerShortcut.title = localized('Rest timer','休息計時');
+  timerShortcut.setAttribute('aria-label',timerShortcut.title);
   document.documentElement.lang = localeCode();
   document.querySelectorAll('[data-zh-text]').forEach(el=>{ el.textContent = zhLabel(el.dataset.zhText); });
   document.querySelectorAll('[data-zh-title]').forEach(el=>{
@@ -1282,6 +1288,7 @@ function preventPullToRefresh(){
 function applyScreen(name){
   ALL_SCREENS.forEach(s=>s.classList.remove('active'));
   const isRoot = navStack.length<=1;
+  document.getElementById('timer-shortcut').hidden = name!=='detail' && name!=='week-log';
   backBtn.style.display = isRoot ? 'none' : 'inline-block';
   editToggleBtn.style.display = isRoot ? 'inline-block' : 'none';
   calendarToggleBtn.style.display = isRoot ? 'inline-block' : 'none';
@@ -1859,7 +1866,6 @@ function renderTrack531(ex, container, onChange){
       ${ex.bbbEnabled ? `<span class="week-badge">${localized('5 sets × 10 reps @ 50% TM', '5 組 × 10 下，使用訓練最大重量的 50%')}</span>${bbbSetsHtml}` : `<div class="bbb-hint">${localized('Adds 5×10 volume sets at 50% of your training max after the main lift, for extra size work.', '主訓練後，以訓練最大重量的 50% 加做 5 組，每組 10 下，以增加肌肉量。')}</div>`}
     </div>
     ${allComplete ? `<div class="complete-banner">✅ Today's session is logged. Next time you open ${ex.name}, you'll see ${WEEKS[(priorDays+1)%4].label}.</div>` : ''}
-    <button class="rest-btn" data-track-rest>${t('start_rest_timer')}</button>
   `;
 
   container.querySelectorAll('[data-edit-531], [data-edit-bbb]').forEach(button=>{
@@ -1874,7 +1880,6 @@ function renderTrack531(ex, container, onChange){
     const num = parseFloat(val);
     if(num>0){ ex.oneRM=inputWeight(num,u,ex.oneRM); ex.tm=roundWeightFor(ex.oneRM*0.9, u, ex.name); save(); onChange(); }
   };
-  container.querySelector('[data-track-rest]').onclick=()=>openTimer();
   container.querySelector('[data-bbb-toggle]').onclick=()=>{
     ex.bbbEnabled = !ex.bbbEnabled;
     save(); onChange();
@@ -1990,7 +1995,6 @@ function renderTrackRegular(ex){
         <button class="save-btn" id="save-set">${t('save')}</button>
         <button class="clear-btn" id="clear-set">${t('clear')}</button>
       </div>
-      <button class="rest-btn" id="track-rest">${t('start_rest_timer')}</button>
     </div>
     ${isFinished ? `<div class="complete-banner">${t('finished_banner')}</div>` : ''}
     <button class="save-btn" id="finish-exercise" style="width:100%; margin-bottom:16px; ${isFinished ? 'background:var(--surface-2); color:var(--text-dim);' : ''}">${isFinished ? t('undo_finish') : t('finish_exercise')}</button>
@@ -2051,7 +2055,6 @@ function renderTrackRegular(ex){
     autoStartRest();
     renderTodayList();
   };
-  document.getElementById('track-rest').onclick=()=>openTimer();
 }
 let stepWeight=0, stepReps=0;
 function updateSteppers(){
@@ -2217,6 +2220,8 @@ let timerInterval=null;
 let timerEndAt=null;
 let wakeLock=null;
 
+document.getElementById('timer-shortcut').onclick = openTimer;
+
 function openTimer(){
   syncRestSoundControls();
   overlay.classList.add('active');
@@ -2334,20 +2339,9 @@ function updatePill(s){
   if(timerPill.style.display==='block') return;
 
   const content = document.querySelector('.app-content');
-  const oldBottom = content.getBoundingClientRect().bottom;
   const wasAtBottom = content.scrollHeight - content.clientHeight - content.scrollTop <= 2;
-  const restButton = content.querySelector('.screen.active #week-log-rest, .screen.active #track-rest, .screen.active [data-track-rest]');
-  const restBounds = restButton?.getBoundingClientRect();
-  const restWasVisible = restBounds && restBounds.height > 0 &&
-    restBounds.top >= content.getBoundingClientRect().top && restBounds.bottom <= oldBottom;
-
   timerPill.style.display='block';
-  if(wasAtBottom){
-    content.scrollTop = content.scrollHeight;
-  } else if(restWasVisible){
-    const clipped = restButton.getBoundingClientRect().bottom - content.getBoundingClientRect().bottom;
-    if(clipped > 0) content.scrollTop += Math.ceil(clipped) + 8;
-  }
+  if(wasAtBottom) content.scrollTop = content.scrollHeight;
 }
 timerPill.onclick=()=>openTimer();
 
@@ -3476,9 +3470,7 @@ function renderWeekLog(){
       </div>
     </div>
     ${allDone ? `<div class="complete-banner">✅ ${localized('All sets logged for both hands.', '雙手的組數皆已記錄。')} ${isMaxEffort ? t('me_done_banner') : t('clean_bump_banner')}</div>` : ''}
-    <button class="rest-btn" id="week-log-rest">${t('start_rest_timer')}</button>
   `;
-  setsEl.querySelector('#week-log-rest').onclick = ()=> openTimer();
   setsEl.querySelector('[data-session-weight]').onclick = ()=>{
     const label = unitLabel(data.unit);
     openWorkoutEditor(isMaxEffort ? localized('Adjust set 7 weight','調整第 7 組重量') : localized('Adjust today’s weight','調整今日重量'), [
