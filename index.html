@@ -330,6 +330,7 @@
   .regular-training-card .stepper + .stepper{margin-top:9px;}
   .regular-weight-head{display:flex; align-items:center; gap:5px; flex-wrap:wrap; margin-bottom:4px;}
   .regular-weight-head .label{margin:0;}
+  .regular-weight-tools{display:inline-flex; gap:5px; flex:none;}
   .regular-weight-head .plate-trigger-btn{width:32px; height:32px; margin:0;}
   .regular-training-card .stepper-row{gap:6px;}
   .regular-training-card .step-btn{width:38px; height:38px; flex:none; border-radius:9px; font-size:18px;}
@@ -2006,8 +2007,10 @@ function renderTrackRegular(ex){
       <div class="stepper">
         <div class="regular-weight-head">
           <span class="label" id="weight-unit-label">${t('weight_label')} (${unitLabel(data.unit).toUpperCase()})</span>
+          <div class="regular-weight-tools">
           ${isArmwrestlingExercise(ex.name) ? '' : `<button type="button" class="plate-trigger-btn" data-live-source="w-value" data-plate-unit="${data.unit}" title="${zhLabel("Plate calculator")}" aria-label="${zhLabel("Plate calculator")}">🏋️</button>`}
           <button type="button" class="plate-trigger-btn" id="regular-rest-timer" title="${localized('Rest timer','休息計時')}" aria-label="${localized('Rest timer','休息計時')}">⏱︎</button>
+          </div>
         </div>
         <div class="stepper-row">
           <button class="step-btn" id="w-minus">−</button>
